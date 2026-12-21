@@ -125,7 +125,7 @@ object AndroidActionRouter {
         }
 
 
-        val timerMatch = Regex("^(?:definir|criar|iniciar|colocar) temporizador (?:de )?(\\d{1,3})(?: minutos?| min)?$").find(text)
+        val timerMatch = Regex("^(?:(?:definir|criar|iniciar|colocar) )?temporizador (?:de )?(\\d{1,3})(?: minutos?| min)?$").find(text)
         if (timerMatch != null) {
             val minutes = timerMatch.groupValues[1].toIntOrNull() ?: 0
             if (minutes !in 1..180) {
