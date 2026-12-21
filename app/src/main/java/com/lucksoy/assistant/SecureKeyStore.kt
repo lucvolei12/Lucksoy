@@ -18,17 +18,25 @@ class SecureKeyStore(context: Context) {
             preferences.edit().remove(KEY_NAME).apply()
             return
         }
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        preferences.edit().putString(
-            KEY_NAME,
-            Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
-        ).apply()
+        preferences.edit().putString(KEY_NAME, encryptValue(value)).apply()
     }
 
     fun readApiKey(): String {
         val encoded = preferences.getString(KEY_NAME, null) ?: return ""
+        return decryptValue(encoded) ?: run {
+            preferences.edit().remove(KEY_NAME).apply()
+            ""
+        }
+    }
+
+    fun encryptValue(value: String): String {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        return Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
+    }
+
+    fun decryptValue(encoded: String): String? {
         return try {
             val combined = Base64.decode(encoded, Base64.NO_WRAP)
             require(combined.size > IV_LENGTH)
@@ -40,8 +48,7 @@ class SecureKeyStore(context: Context) {
             )
             String(cipher.doFinal(combined.copyOfRange(IV_LENGTH, combined.size)), Charsets.UTF_8)
         } catch (_: Exception) {
-            preferences.edit().remove(KEY_NAME).apply()
-            ""
+            null
         }
     }
 
