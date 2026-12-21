@@ -472,26 +472,42 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
 
 @Composable
 private fun AgentScreen() {
+    val groupedAgents = AgentCatalog.all.groupBy { it.group }
     Column {
         Text("20 agentes especialistas", color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("São funções inteligentes coordenadas pela mesma IA.", color = TextMuted, fontSize = 12.sp)
-        Spacer(Modifier.height(12.dp))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 14.dp)) {
-            items(AgentCatalog.all) { agent ->
-                Row(
-                    Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(13.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        Modifier.size(38.dp).background(Color(0xFF292348), CircleShape),
-                        contentAlignment = Alignment.Center
+        Text("Quatro equipes com cinco especialidades cada.", color = TextMuted, fontSize = 12.sp)
+        Spacer(Modifier.height(10.dp))
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = 14.dp)
+        ) {
+            groupedAgents.forEach { (groupName, groupAgents) ->
+                item(key = "heading_$groupName") {
+                    Text(
+                        groupName.uppercase(),
+                        color = Blue,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)
+                    )
+                }
+                items(groupAgents, key = { it.name }) { agent ->
+                    Row(
+                        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(13.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(agent.name.take(1), color = Purple, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text("${agent.name}  ·  ${agent.role}", color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        Text(agent.description, color = TextMuted, fontSize = 11.sp)
+                        Box(
+                            Modifier.size(38.dp).background(Color(0xFF292348), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(agent.name.take(1), color = Purple, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text("${agent.name}  ·  ${agent.role}", color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text(agent.description, color = TextMuted, fontSize = 11.sp)
+                        }
                     }
                 }
             }
