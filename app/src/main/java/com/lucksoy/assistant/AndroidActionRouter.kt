@@ -31,7 +31,25 @@ object AndroidActionRouter {
         "calculadora" to "com.sec.android.app.popupcalculator",
         "samsung music" to "com.sec.android.app.music",
         "musica" to "com.sec.android.app.music",
-        "mensagens" to "com.samsung.android.messaging"
+        "mensagens" to "com.samsung.android.messaging",
+        "telegram" to "org.telegram.messenger",
+        "tiktok" to "com.zhiliaoapp.musically",
+        "x" to "com.twitter.android",
+        "twitter" to "com.twitter.android",
+        "netflix" to "com.netflix.mediaclient",
+        "discord" to "com.discord",
+        "roblox" to "com.roblox.client",
+        "minecraft" to "com.mojang.minecraftpe",
+        "google fotos" to "com.google.android.apps.photos",
+        "fotos" to "com.google.android.apps.photos",
+        "play store" to "com.android.vending",
+        "loja" to "com.sec.android.app.samsungapps",
+        "meus arquivos" to "com.sec.android.app.myfiles",
+        "samsung notes" to "com.samsung.android.app.notes",
+        "notas" to "com.samsung.android.app.notes",
+        "calendario" to "com.samsung.android.calendar",
+        "relogio" to "com.sec.android.app.clockpackage",
+        "samsung members" to "com.samsung.android.voc"
     )
 
     fun handle(context: Context, rawText: String): LocalActionResult {
@@ -57,6 +75,10 @@ object AndroidActionRouter {
 
         if (text == "abrir camera" || text == "abrir a camera") {
             return launch(context, Intent("android.media.action.IMAGE_CAPTURE"), "Abri a câmera.")
+        }
+
+        if (text == "abrir telefone" || text == "abrir discador") {
+            return launch(context, Intent(Intent.ACTION_DIAL), "Abri o discador do telefone.")
         }
 
         val openMatch = Regex("^(?:por favor )?abrir (?:o |a |os |as )?(.+)$").find(text)
@@ -100,6 +122,20 @@ object AndroidActionRouter {
                 .putExtra(AlarmClock.EXTRA_MESSAGE, "Lucksoy")
                 .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
             return launch(context, alarmIntent, "Abri a tela para configurar o alarme das %02d:%02d. Confirme no relógio.".format(hour, minute))
+        }
+
+
+        val timerMatch = Regex("^(?:definir|criar|iniciar|colocar) temporizador (?:de )?(\\d{1,3})(?: minutos?| min)?$").find(text)
+        if (timerMatch != null) {
+            val minutes = timerMatch.groupValues[1].toIntOrNull() ?: 0
+            if (minutes !in 1..180) {
+                return LocalActionResult.NeedsSetup("O temporizador precisa ficar entre 1 e 180 minutos.")
+            }
+            val timerIntent = Intent(AlarmClock.ACTION_SET_TIMER)
+                .putExtra(AlarmClock.EXTRA_LENGTH, minutes * 60)
+                .putExtra(AlarmClock.EXTRA_MESSAGE, "Lucksoy")
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+            return launch(context, timerIntent, "Abri o relógio para configurar um temporizador de $minutes minutos. Confirme no aparelho.")
         }
 
         val volumePercentMatch = Regex("^(?:volume|som)(?: da musica)? (?:para|em) (\\d{1,3}) ?%?$").find(text)
