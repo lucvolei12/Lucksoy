@@ -15,7 +15,8 @@ class AiGateway {
         model: String,
         agent: Agent,
         history: List<ChatMessage>,
-        webSearchEnabled: Boolean
+        webSearchEnabled: Boolean,
+        memoryNotes: List<String>
     ): String = withContext(Dispatchers.IO) {
         require(apiKey.isNotBlank()) { "Adicione sua chave de API em Configurações para ativar a IA." }
 
@@ -31,10 +32,8 @@ class AiGateway {
             )
         }
 
-        val payload = JSONObject()
-            .put("model", model.ifBlank { DEFAULT_MODEL })
-            .put(
-                "instructions",
+        val instructionText = buildString {
+            append(
                 """
                 Você é a Lucksoy, uma assistente pessoal para Android. Responda em português brasileiro,
                 com simpatia, clareza e objetividade. Seja honesta sobre o que sabe.
@@ -45,6 +44,17 @@ class AiGateway {
                 Nunca peça senhas, códigos de autenticação ou dados bancários.
                 """.trimIndent()
             )
+            val savedMemories = memoryNotes.take(20)
+            if (savedMemories.isNotEmpty()) {
+                append("\\n\\nInformações que o usuário pediu explicitamente para guardar na memória local:")
+                savedMemories.forEach { append("\\n- ").append(it.take(500)) }
+                append("\\nUse essas informações apenas quando forem relevantes e não as trate como fatos verificados externamente.")
+            }
+        }
+
+        val payload = JSONObject()
+            .put("model", model.ifBlank { DEFAULT_MODEL })
+            .put("instructions", instructionText)
             .put("input", input)
             .put("store", false)
             .put("max_output_tokens", 1200)
