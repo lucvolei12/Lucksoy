@@ -129,21 +129,28 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
         }
     }
 
-    fun addAssistantMessage(text: String) {
+    fun addAssistantMessage(text: String, speak: Boolean = false) {
         messages.add(ChatMessage(text, false))
         ChatHistoryStore.save(context, messages.toList())
+        if (speak) ttsReference[0]?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lucksoy-auto-response")
     }
 
-    fun submitText(raw: String) {
+    fun submitText(raw: String, speakAnswer: Boolean = false) {
         val value = raw.trim()
         if (value.isBlank() || isSending) return
         messages.add(ChatMessage(value, true))
         ChatHistoryStore.save(context, messages.toList())
         input = ""
 
+        val memoryResponse = UserMemoryStore.handleCommand(context, value)
+        if (memoryResponse != null) {
+            addAssistantMessage(memoryResponse, speak = speakAnswer)
+            return
+        }
+
         when (val action = AndroidActionRouter.handle(context, value)) {
             is LocalActionResult.Done -> {
-                addAssistantMessage(action.message)
+                addAssistantMessage(action.message, speak = speakAnswer)
                 return
             }
             is LocalActionResult.NeedsSetup -> {
@@ -159,7 +166,7 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
 
         val apiKey = keyStore.readApiKey()
         if (apiKey.isBlank()) {
-            addAssistantMessage("Para conversar com a IA de verdade, adicione sua chave de API em Configurações. A chave fica criptografada no armazenamento seguro do Android.")
+            addAssistantMessage("Para conversar com a IA de verdade, adicione sua chave de API em Configurações. A chave fica criptografada no armazenamento seguro do Android.", speak = speakAnswer)
             return
         }
 
@@ -172,11 +179,12 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
                     model = modelName,
                     agent = agent,
                     history = messages.toList(),
-                    webSearchEnabled = webSearchEnabled
+                    webSearchEnabled = webSearchEnabled,
+                    memoryNotes = UserMemoryStore.notes(context)
                 )
-                addAssistantMessage(answer)
+                addAssistantMessage(answer, speak = speakAnswer)
             } catch (error: Exception) {
-                addAssistantMessage(error.message ?: "Não consegui completar a resposta. Tente novamente.")
+                addAssistantMessage(error.message ?: "Não consegui completar a resposta. Tente novamente.", speak = speakAnswer)
             } finally {
                 isSending = false
             }
@@ -187,7 +195,7 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-        if (!spoken.isNullOrBlank()) submitText(spoken)
+        if (!spoken.isNullOrBlank()) submitText(spoken, speakAnswer = true)
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -557,7 +565,7 @@ private fun SettingsScreen(
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) {
             Text("Privacidade e aparelho", color = TextMain, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
-            Text("O histórico recente fica salvo localmente neste aparelho. A chave é criptografada com o Android Keystore. As mensagens enviadas à IA são transmitidas à OpenAI para gerar respostas.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
+            Text("O histórico e as memórias que você pedir para guardar ficam no aparelho. Diga “lembre que gosto de respostas curtas” para salvar, “o que você lembra?” para consultar e “apague minhas memórias” para limpar. A chave é criptografada com o Android Keystore. Ao conversar com a IA, o histórico recente e as memórias salvas são enviados à OpenAI para gerar a resposta.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
         }
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) {
             Text("Ações disponíveis", color = TextMain, fontWeight = FontWeight.Bold)
