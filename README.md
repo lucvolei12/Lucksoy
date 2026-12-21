@@ -23,7 +23,7 @@ Assistente pessoal para Android, desenvolvido em Kotlin e Jetpack Compose.
 
 1. Instale o APK de depuração gerado pelo GitHub Actions.
 2. Abra **Ajustes** e configure sua chave de API da OpenAI.
-3. O modelo padrão é `gpt-6.2-sol`; você pode editar o nome do modelo nas configurações se sua conta tiver acesso a outro.
+3. Escolha um modelo nas configurações: GPT-6.2 Sol (equilíbrio), GPT-6.3 Astra (mais avançado) ou GPT-6 Luna (mais econômico). A disponibilidade depende do projeto da API.
 4. Ative **Pesquisa na internet** apenas quando quiser permitir pesquisas atuais.
 5. Para selecionar a Lucksoy como assistente digital, use o botão correspondente em **Ajustes** e aceite a solicitação do Android.
 
@@ -35,6 +35,7 @@ A API da OpenAI é cobrada separadamente da assinatura do ChatGPT. O uso de pesq
 - “Abrir Wi-Fi”, “abrir Bluetooth” ou “abrir configurações”.
 - “Volume no máximo”, “diminuir volume” ou “volume em 40%”.
 - “Definir alarme para 07:30”.
+- “Temporizador de 10 minutos” abre o Relógio para você confirmar o temporizador.
 - “Temporizador de 10 minutos” abre o Relógio para você confirmar o temporizador.
 - “Ligar para 14999990000” abre o discador com o número; você confirma a chamada.
 - “Enviar mensagem para 14999990000 dizendo Olá” abre o aplicativo de SMS com o texto; você revisa e envia.
