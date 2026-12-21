@@ -417,7 +417,10 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
                 containerColor = Panel,
                 title = { Text("Configurar inteligência", color = TextMain, fontWeight = FontWeight.Bold) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(
+                        Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         Text(
                             "A Lucksoy usa a API da OpenAI para responder. Essa API é cobrada separadamente do ChatGPT.",
                             color = TextMuted,
