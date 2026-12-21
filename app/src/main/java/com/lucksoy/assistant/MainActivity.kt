@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -35,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 private val Ink = Color(0xFF080A16)
 private val Panel = Color(0xFF151A30)
@@ -57,6 +59,20 @@ private fun LucksoyApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val keyStore = remember(context) { SecureKeyStore(context) }
+    val ttsReference = remember { arrayOfNulls<TextToSpeech>(1) }
+    DisposableEffect(context) {
+        val engine = TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                ttsReference[0]?.language = Locale("pt", "BR")
+            }
+        }
+        ttsReference[0] = engine
+        onDispose {
+            engine.stop()
+            engine.shutdown()
+            ttsReference[0] = null
+        }
+    }
     val preferences = remember(context) {
         context.getSharedPreferences("lucksoy_preferences", android.content.Context.MODE_PRIVATE)
     }
@@ -226,7 +242,16 @@ private fun LucksoyApp() {
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             contentPadding = PaddingValues(top = 8.dp, bottom = 14.dp)
                         ) {
-                            items(messages) { message -> MessageBubble(message) }
+                            items(messages) { message ->
+                                MessageBubble(message) {
+                                    val engine = ttsReference[0]
+                                    if (engine != null) {
+                                        engine.speak(message.text, TextToSpeech.QUEUE_FLUSH, null, "lucksoy-message")
+                                    } else {
+                                        Toast.makeText(context, "Voz ainda não está pronta.", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
                             if (isSending) {
                                 item {
                                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
@@ -439,7 +464,7 @@ private fun NavPill(label: String, selected: Boolean, modifier: Modifier = Modif
 }
 
 @Composable
-private fun MessageBubble(message: ChatMessage) {
+private fun MessageBubble(message: ChatMessage, onSpeak: () -> Unit) {
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start
@@ -456,6 +481,11 @@ private fun MessageBubble(message: ChatMessage) {
                 Spacer(Modifier.height(3.dp))
             }
             Text(message.text, color = TextMain, fontSize = 14.sp, lineHeight = 20.sp)
+            if (!message.fromUser) {
+                TextButton(onClick = onSpeak, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
+                    Text("▶ Ouvir resposta", color = Blue, fontSize = 10.sp)
+                }
+            }
         }
     }
 }
