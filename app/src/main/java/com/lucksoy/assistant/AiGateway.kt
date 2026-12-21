@@ -46,9 +46,9 @@ class AiGateway {
             )
             val savedMemories = memoryNotes.take(20)
             if (savedMemories.isNotEmpty()) {
-                append("\\n\\nInformações que o usuário pediu explicitamente para guardar na memória local:")
-                savedMemories.forEach { append("\\n- ").append(it.take(500)) }
-                append("\\nUse essas informações apenas quando forem relevantes e não as trate como fatos verificados externamente.")
+                append("\n\nInformações que o usuário pediu explicitamente para guardar na memória local:")
+                savedMemories.forEach { append("\n- ").append(it.take(500)) }
+                append("\nUse essas informações apenas quando forem relevantes e não as trate como fatos verificados externamente.")
             }
         }
 
