@@ -39,7 +39,7 @@ object AndroidActionRouter {
         if (text.isBlank()) return LocalActionResult.NotHandled
 
         val settingsIntent = when {
-            text in listOf("abrir wifi", "abrir wi fi", "abrir configuracoes de wifi", "configurar wifi") ->
+            text in listOf("abrir wifi", "abrir wi-fi", "abrir wi fi", "abrir configuracoes de wifi", "abrir configuracoes de wi-fi", "configurar wifi", "configurar wi-fi") ->
                 Intent(Settings.ACTION_WIFI_SETTINGS)
             text in listOf("abrir bluetooth", "configurar bluetooth") ->
                 Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
