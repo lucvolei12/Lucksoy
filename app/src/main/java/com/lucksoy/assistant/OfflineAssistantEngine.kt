@@ -97,7 +97,7 @@ object OfflineAssistantEngine {
             "• Ler respostas em voz alta pelo serviço de voz do Android."
 
     private fun isGreeting(text: String): Boolean =
-        text in setOf("oi", "ola", "e ai", "opa", "bom dia", "boa tarde", "boa noite", "ola lucksoy", "oi lucksoy", "eai", "hey")
+        text.trimEnd('!', '.', '?', ',') in setOf("oi", "ola", "e ai", "opa", "bom dia", "boa tarde", "boa noite", "ola lucksoy", "oi lucksoy", "eai", "hey")
 
     private fun isMathRequest(text: String): Boolean {
         val explicit = listOf("quanto e", "calcule", "calcular", "resolve", "resolver", "resultado de")
