@@ -610,7 +610,7 @@ private fun SettingsScreen(
             Spacer(Modifier.height(6.dp))
             Text("A Lucksoy pode abrir apps e telas do Android, ajustar o volume de mídia, preparar SMS, abrir o discador para você confirmar a ligação e abrir o Relógio para alarmes e temporizadores. Comandos: “volume no máximo”, “definir alarme para 07:30”, “temporizador de 10 minutos” e “enviar mensagem para 14999990000 dizendo Olá”.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
         }
-        Text("Lucksoy · versão 1.2.0 · Android 8.0+", color = TextMuted, fontSize = 11.sp)
+        Text("lucksoy · versão 1.3.0 · Android 8.0+", color = TextMuted, fontSize = 11.sp)
     }
 }
 
