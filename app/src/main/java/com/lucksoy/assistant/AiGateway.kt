@@ -44,7 +44,7 @@ class AiGateway {
                 Nunca peça senhas, códigos de autenticação ou dados bancários.
                 """.trimIndent()
             )
-            val savedMemories = memoryNotes.take(20)
+            val savedMemories = memoryNotes.takeLast(20)
             if (savedMemories.isNotEmpty()) {
                 append("\n\nInformações que o usuário pediu explicitamente para guardar na memória local:")
                 savedMemories.forEach { append("\n- ").append(it.take(500)) }
