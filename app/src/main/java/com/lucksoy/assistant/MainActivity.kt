@@ -154,11 +154,11 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
                 return
             }
             is LocalActionResult.NeedsSetup -> {
-                addAssistantMessage(action.message)
+                addAssistantMessage(action.message, speak = speakAnswer)
                 return
             }
             is LocalActionResult.Failed -> {
-                addAssistantMessage(action.message)
+                addAssistantMessage(action.message, speak = speakAnswer)
                 return
             }
             LocalActionResult.NotHandled -> Unit
@@ -570,9 +570,9 @@ private fun SettingsScreen(
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) {
             Text("Ações disponíveis", color = TextMain, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
-            Text("Você já pode pedir para abrir alguns apps, abrir telas de Wi-Fi, Bluetooth, som, tela, bateria e configurações, ou abrir o discador com um número para confirmar a ligação.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
+            Text("A Lucksoy pode abrir apps e telas do Android, ajustar o volume de mídia, preparar SMS, abrir o discador para você confirmar a ligação e abrir o Relógio para configurar alarmes. Comandos: “volume no máximo”, “definir alarme para 07:30”, “enviar mensagem para 14999990000 dizendo Olá”.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
         }
-        Text("Lucksoy · versão 1.1.0 · Android 8.0+", color = TextMuted, fontSize = 11.sp)
+        Text("Lucksoy · versão 1.2.0 · Android 8.0+", color = TextMuted, fontSize = 11.sp)
     }
 }
 
