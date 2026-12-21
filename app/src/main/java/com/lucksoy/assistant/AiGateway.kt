@@ -105,8 +105,6 @@ class AiGateway {
             }
 
             val response = JSONObject(body)
-            response.optString("output_text").takeIf { it.isNotBlank() }?.let { return@withContext it.trim() }
-
             val output = response.optJSONArray("output") ?: JSONArray()
             val chunks = mutableListOf<String>()
             val citations = linkedMapOf<String, String>()
@@ -134,7 +132,15 @@ class AiGateway {
             val answer = chunks.joinToString("\n").trim()
             val sourceList = citations.entries.joinToString("\n") { (url, title) -> "• $title — $url" }
             buildString {
-                append(answer.ifBlank { "A IA respondeu, mas não enviou um texto que eu consiga mostrar." })
+                append(answer.ifBlank {
+                    val status = response.optString("status")
+                    val reason = response.optJSONObject("incomplete_details")?.optString("reason").orEmpty()
+                    if (status == "incomplete" && reason == "max_output_tokens") {
+                        "A resposta ficou grande demais. Peça para eu resumir ou divida o pedido em partes."
+                    } else {
+                        "A IA respondeu, mas não enviou um texto que eu consiga mostrar."
+                    }
+                })
                 if (sourceList.isNotBlank()) append("\n\nFontes consultadas:\n").append(sourceList)
             }
         } catch (error: java.net.SocketTimeoutException) {
