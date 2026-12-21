@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.ClickableText
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,7 +32,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -100,12 +107,14 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
     var selectedTab by remember { mutableIntStateOf(0) }
     var input by remember { mutableStateOf("") }
     var modelName by remember { mutableStateOf(preferences.getString("model", AiGateway.DEFAULT_MODEL) ?: AiGateway.DEFAULT_MODEL) }
+    var webSearchEnabled by remember { mutableStateOf(preferences.getBoolean("web_search", false)) }
     var hasApiKey by remember { mutableStateOf(keyStore.readApiKey().isNotBlank()) }
     var assistantIsDefault by remember { mutableStateOf(isLucksoyDefaultAssistant(context)) }
     var isSending by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var apiKeyDraft by remember { mutableStateOf("") }
     var modelDraft by remember { mutableStateOf(modelName) }
+    var webSearchDraft by remember { mutableStateOf(webSearchEnabled) }
     var revealKey by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
@@ -158,7 +167,8 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
                     apiKey = apiKey,
                     model = modelName,
                     agent = agent,
-                    history = messages.toList()
+                    history = messages.toList(),
+                    webSearchEnabled = webSearchEnabled
                 )
                 addAssistantMessage(answer)
             } catch (error: Exception) {
@@ -258,6 +268,7 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
                         TextButton(onClick = {
                             apiKeyDraft = ""
                             modelDraft = modelName
+                            webSearchDraft = webSearchEnabled
                             showSettings = true
                         }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
                             Text("Configurações  ⚙", color = Purple, fontSize = 11.sp)
@@ -274,6 +285,7 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
                     NavPill("Ajustes", selectedTab == 2, Modifier.weight(1f)) {
                         selectedTab = 2
                         modelDraft = modelName
+                        webSearchDraft = webSearchEnabled
                     }
                 }
                 Spacer(Modifier.height(14.dp))
@@ -361,11 +373,13 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
                     else -> SettingsScreen(
                         hasApiKey = hasApiKey,
                         modelName = modelName,
+                        webSearchEnabled = webSearchEnabled,
                         isDefaultAssistant = assistantIsDefault,
                         onSetAssistant = { requestAssistantRole() },
                         onOpenSettings = {
                             apiKeyDraft = ""
                             modelDraft = modelName
+                            webSearchDraft = webSearchEnabled
                             showSettings = true
                         },
                         onOpenApiKeys = {
@@ -413,6 +427,13 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
                             label = { Text("Modelo da API") },
                             singleLine = true
                         )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Pesquisa na internet", color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                Text("Permite consultar informações atuais e mostrar fontes. Pode gerar custos adicionais da API.", color = TextMuted, fontSize = 10.sp, lineHeight = 15.sp)
+                            }
+                            Switch(checked = webSearchDraft, onCheckedChange = { webSearchDraft = it })
+                        }
                         Text("A chave é criptografada com o Android Keystore e não é enviada para o repositório.", color = TextMuted, fontSize = 11.sp)
                     }
                 },
@@ -420,7 +441,11 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
                     TextButton(onClick = {
                         if (apiKeyDraft.isNotBlank()) keyStore.saveApiKey(apiKeyDraft.trim())
                         modelName = modelDraft.trim().ifBlank { AiGateway.DEFAULT_MODEL }
-                        preferences.edit().putString("model", modelName).apply()
+                        preferences.edit()
+                            .putString("model", modelName)
+                            .putBoolean("web_search", webSearchDraft)
+                            .apply()
+                        webSearchEnabled = webSearchDraft
                         hasApiKey = keyStore.readApiKey().isNotBlank()
                         showSettings = false
                         Toast.makeText(context, "Configurações salvas.", Toast.LENGTH_SHORT).show()
@@ -477,6 +502,7 @@ private fun AgentScreen() {
 private fun SettingsScreen(
     hasApiKey: Boolean,
     modelName: String,
+    webSearchEnabled: Boolean,
     isDefaultAssistant: Boolean,
     onSetAssistant: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -490,6 +516,7 @@ private fun SettingsScreen(
             Text(if (hasApiKey) "Chave configurada neste aparelho." else "Configure sua chave de API para ativar as respostas inteligentes.", color = TextMuted, fontSize = 12.sp)
             Spacer(Modifier.height(8.dp))
             Text("Modelo: $modelName", color = Blue, fontSize = 12.sp)
+            Text(if (webSearchEnabled) "Pesquisa na internet: ativada" else "Pesquisa na internet: desativada", color = TextMuted, fontSize = 11.sp)
             Spacer(Modifier.height(10.dp))
             Button(onClick = onOpenSettings, colors = ButtonDefaults.buttonColors(containerColor = Purple)) {
                 Text(if (hasApiKey) "Gerenciar conexão" else "Configurar IA", color = Color.White)
@@ -539,6 +566,27 @@ private fun NavPill(label: String, selected: Boolean, modifier: Modifier = Modif
 
 @Composable
 private fun MessageBubble(message: ChatMessage, onSpeak: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
+    val linkedText = remember(message.text) {
+        buildAnnotatedString {
+            val urlPattern = Regex("https?://[^\\s]+")
+            var cursor = 0
+            urlPattern.findAll(message.text).forEach { match ->
+                append(message.text.substring(cursor, match.range.first))
+                val original = match.value
+                val cleanUrl = original.trimEnd('.', ',', ';', ')', ']', '>')
+                val trailing = original.removePrefix(cleanUrl)
+                pushStringAnnotation(tag = "URL", annotation = cleanUrl)
+                withStyle(SpanStyle(color = Blue, textDecoration = TextDecoration.Underline)) {
+                    append(cleanUrl)
+                }
+                pop()
+                append(trailing)
+                cursor = match.range.last + 1
+            }
+            append(message.text.substring(cursor))
+        }
+    }
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start
@@ -554,7 +602,16 @@ private fun MessageBubble(message: ChatMessage, onSpeak: () -> Unit) {
                 Text("LUCKSOY", color = Blue, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                 Spacer(Modifier.height(3.dp))
             }
-            Text(message.text, color = TextMain, fontSize = 14.sp, lineHeight = 20.sp)
+            ClickableText(
+                text = linkedText,
+                style = TextStyle(color = TextMain, fontSize = 14.sp, lineHeight = 20.sp),
+                onClick = { offset ->
+                    linkedText.getStringAnnotations(tag = "URL", start = offset, end = offset)
+                        .firstOrNull()?.let { annotation ->
+                            try { uriHandler.openUri(annotation.item) } catch (_: Exception) { }
+                        }
+                }
+            )
             if (!message.fromUser) {
                 TextButton(onClick = onSpeak, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
                     Text("▶ Ouvir resposta", color = Blue, fontSize = 10.sp)
