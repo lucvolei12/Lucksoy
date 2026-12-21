@@ -11,8 +11,9 @@ object UserMemoryStore {
     private const val MAX_NOTE_CHARS = 500
 
     fun notes(context: Context): List<String> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val encrypted = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_NOTES, null) ?: return emptyList()
+        val raw = SecureKeyStore(context).decryptValue(encrypted) ?: return emptyList()
         return try {
             val array = JSONArray(raw)
             buildList {
@@ -107,8 +108,9 @@ object UserMemoryStore {
     private fun save(context: Context, values: List<String>) {
         val array = JSONArray()
         values.takeLast(MAX_NOTES).forEach(array::put)
+        val encrypted = SecureKeyStore(context).encryptValue(array.toString())
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY_NOTES, array.toString()).apply()
+            .edit().putString(KEY_NOTES, encrypted).apply()
     }
 
     private fun clear(context: Context) {
