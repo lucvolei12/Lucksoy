@@ -611,3 +611,133 @@ private fun MessageBubble(message: ChatMessage, onSpeak: () -> Unit) {
         }
     }
 }
+
+private fun isLucksoyDefaultAssistant(context: android.content.Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+    return try {
+        val roleManager = context.getSystemService(RoleManager::class.java)
+        roleManager != null &&
+            roleManager.isRoleAvailable(RoleManager.ROLE_ASSISTANT) &&
+            roleManager.isRoleHeld(RoleManager.ROLE_ASSISTANT)
+    } catch (_: Exception) {
+        false
+    }
+}
+
+private fun openVoiceInputSettings(context: android.content.Context) {
+    try {
+        context.startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: Exception) {
+        Toast.makeText(context, "Abra Configurações > Aplicativos > Apps padrão > Assistente digital.", Toast.LENGTH_LONG).show()
+    }
+}
+
+private fun launchVoice(context: android.content.Context, launch: (Intent) -> Unit) {
+    if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+        Toast.makeText(context, "Reconhecimento de voz indisponível neste aparelho.", Toast.LENGTH_SHORT).show()
+        return
+    }
+    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
+        putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale com a Lucksoy")
+    }
+    try {
+        launch(intent)
+    } catch (_: Exception) {
+        Toast.makeText(context, "Não foi possível iniciar o reconhecimento de voz.", Toast.LENGTH_SHORT).show()
+    }
+}
+
+@Composable
+private fun MicGlyph() {
+    androidx.compose.foundation.Canvas(
+        modifier = Modifier.size(width = 22.dp, height = 24.dp)
+    ) {
+        val cx = size.width / 2f
+        val stroke = 1.8.dp.toPx()
+        drawRoundRect(
+            color = Color.White,
+            topLeft = androidx.compose.ui.geometry.Offset(cx - 3.2.dp.toPx(), 1.dp.toPx()),
+            size = androidx.compose.ui.geometry.Size(6.4.dp.toPx(), 12.dp.toPx()),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.2.dp.toPx())
+        )
+        drawArc(
+            color = Color.White,
+            startAngle = 0f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = androidx.compose.ui.geometry.Offset(cx - 7.dp.toPx(), 5.dp.toPx()),
+            size = androidx.compose.ui.geometry.Size(14.dp.toPx(), 14.dp.toPx()),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke)
+        )
+        drawLine(
+            color = Color.White,
+            start = androidx.compose.ui.geometry.Offset(cx, 18.dp.toPx()),
+            end = androidx.compose.ui.geometry.Offset(cx, 21.dp.toPx()),
+            strokeWidth = stroke
+        )
+        drawLine(
+            color = Color.White,
+            start = androidx.compose.ui.geometry.Offset(cx - 4.dp.toPx(), 22.dp.toPx()),
+            end = androidx.compose.ui.geometry.Offset(cx + 4.dp.toPx(), 22.dp.toPx()),
+            strokeWidth = stroke
+        )
+    }
+}
+
+@Composable
+private fun SendGlyph() {
+    androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(size.width * 0.08f, size.height * 0.48f)
+            lineTo(size.width * 0.92f, size.height * 0.06f)
+            lineTo(size.width * 0.63f, size.height * 0.94f)
+            lineTo(size.width * 0.48f, size.height * 0.58f)
+            close()
+        }
+        drawPath(path, Color.White)
+        drawLine(
+            Color(0xFF5D4B9C),
+            start = androidx.compose.ui.geometry.Offset(size.width * 0.48f, size.height * 0.58f),
+            end = androidx.compose.ui.geometry.Offset(size.width * 0.92f, size.height * 0.06f),
+            strokeWidth = 1.2.dp.toPx()
+        )
+    }
+}
+
+@Composable
+private fun SpeakerGlyph() {
+    androidx.compose.foundation.Canvas(Modifier.size(16.dp)) {
+        val body = androidx.compose.ui.graphics.Path().apply {
+            moveTo(size.width * 0.08f, size.height * 0.38f)
+            lineTo(size.width * 0.32f, size.height * 0.38f)
+            lineTo(size.width * 0.58f, size.height * 0.16f)
+            lineTo(size.width * 0.58f, size.height * 0.84f)
+            lineTo(size.width * 0.32f, size.height * 0.62f)
+            lineTo(size.width * 0.08f, size.height * 0.62f)
+            close()
+        }
+        drawPath(body, Blue)
+        drawArc(
+            color = Blue,
+            startAngle = -48f,
+            sweepAngle = 96f,
+            useCenter = false,
+            topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.39f, size.height * 0.16f),
+            size = androidx.compose.ui.geometry.Size(size.width * 0.53f, size.height * 0.68f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx())
+        )
+        drawArc(
+            color = Blue,
+            startAngle = -48f,
+            sweepAngle = 96f,
+            useCenter = false,
+            topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.51f, size.height * 0.02f),
+            size = androidx.compose.ui.geometry.Size(size.width * 0.47f, size.height * 0.96f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
+        )
+    }
+}
+
