@@ -15,6 +15,21 @@
         <package android:name="com.sec.android.app.popupcalculator" />
         <package android:name="com.sec.android.app.music" />
         <package android:name="com.samsung.android.messaging" />
+        <package android:name="org.telegram.messenger" />
+        <package android:name="com.zhiliaoapp.musically" />
+        <package android:name="com.twitter.android" />
+        <package android:name="com.netflix.mediaclient" />
+        <package android:name="com.discord" />
+        <package android:name="com.roblox.client" />
+        <package android:name="com.mojang.minecraftpe" />
+        <package android:name="com.google.android.apps.photos" />
+        <package android:name="com.android.vending" />
+        <package android:name="com.sec.android.app.samsungapps" />
+        <package android:name="com.sec.android.app.myfiles" />
+        <package android:name="com.samsung.android.app.notes" />
+        <package android:name="com.samsung.android.calendar" />
+        <package android:name="com.sec.android.app.clockpackage" />
+        <package android:name="com.samsung.android.voc" />
     </queries>
     <application
         android:allowBackup="false"
