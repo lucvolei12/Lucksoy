@@ -7,7 +7,7 @@ Assistente pessoal para Android, desenvolvido em Kotlin e Jetpack Compose.
 - Interface escura roxo/azul com a arte original do mascote no ícone e no cabeçalho.
 - Conversa com IA pela OpenAI Responses API.
 - Histórico recente salvo localmente no aparelho.
-- Memórias locais controladas pelo usuário: “lembre que…”, “o que você lembra?” e “apague minhas memórias”.
+- Memórias locais controladas pelo usuário, criptografadas com AES/GCM e Android Keystore: “lembre que…”, “o que você lembra?” e “apague minhas memórias”.
 - Chave de API criptografada com AES/GCM usando Android Keystore.
 - 20 especialistas lógicos em quatro equipes de cinco; eles são funções coordenadas por uma única IA.
 - Reconhecimento de voz em português brasileiro.
@@ -49,7 +49,7 @@ Não há palavra de ativação permanente (“Ei Lucksoy”) nesta versão. A in
 ## Privacidade
 
 - A chave da API é criptografada no armazenamento local do Android e não é incluída no repositório.
-- O histórico e as memórias ficam no armazenamento local do aplicativo.
+- O histórico fica no armazenamento local privado do aplicativo; as memórias salvas e a chave de API são criptografadas com Android Keystore.
 - Ao usar a IA, as mensagens recentes e as memórias que você salvou são transmitidas à OpenAI para gerar a resposta.
 - Com a pesquisa habilitada, a IA pode consultar a web e exibir os links retornados.
 - A Lucksoy não solicita acesso a capturas de tela ou ao conteúdo de outros aplicativos.
