@@ -603,7 +603,7 @@ private fun SettingsScreen(
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) {
             Text("Privacidade e aparelho", color = TextMain, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
-            Text("O histórico e as memórias que você pedir para guardar ficam no aparelho. Diga “lembre que gosto de respostas curtas” para salvar, “o que você lembra?” para consultar e “apague minhas memórias” para limpar. A chave é criptografada com o Android Keystore. Ao conversar com a IA, o histórico recente e as memórias salvas são enviados à OpenAI para gerar a resposta.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
+            Text("O histórico fica salvo localmente no app. As memórias que você pedir para guardar e a chave de API são criptografadas com o Android Keystore. Diga “lembre que gosto de respostas curtas” para salvar, “o que você lembra?” para consultar e “apague minhas memórias” para limpar. Ao usar a IA, o histórico recente e as memórias salvas são enviados à OpenAI para gerar a resposta.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
         }
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) {
             Text("Ações disponíveis", color = TextMain, fontWeight = FontWeight.Bold)
