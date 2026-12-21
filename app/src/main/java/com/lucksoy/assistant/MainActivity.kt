@@ -130,9 +130,14 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
         }
     }
 
+    fun persistRecentMessages() {
+        while (messages.size > 80) messages.removeAt(0)
+        ChatHistoryStore.save(context, messages.toList())
+    }
+
     fun addAssistantMessage(text: String, speak: Boolean = false) {
         messages.add(ChatMessage(text, false))
-        ChatHistoryStore.save(context, messages.toList())
+        persistRecentMessages()
         if (speak) ttsReference[0]?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lucksoy-auto-response")
     }
 
@@ -140,7 +145,7 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
         val value = raw.trim()
         if (value.isBlank() || isSending) return
         messages.add(ChatMessage(value, true))
-        ChatHistoryStore.save(context, messages.toList())
+        persistRecentMessages()
         input = ""
 
         val memoryResponse = UserMemoryStore.handleCommand(context, value)
@@ -311,7 +316,7 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
                                 messages.clear()
                                 messages.add(ChatMessage("Conversa limpa. Vamos começar de novo?", false))
                                 ChatHistoryStore.clear(context)
-                                ChatHistoryStore.save(context, messages.toList())
+                                persistRecentMessages()
                             }) { Text("Limpar", color = Purple) }
                         }
                         LazyColumn(
