@@ -81,7 +81,7 @@ object OfflineAssistantEngine {
             append("O agente ${agent.name} (${agent.role}) identificou seu pedido. ")
             append("Nesta versão gratuita, meu núcleo de conversa ainda é básico e não contém um modelo de linguagem grande instalado. ")
             append("Não vou inventar uma resposta. Posso executar ações locais, cuidar das memórias, calcular expressões e responder hora/data. ")
-            append("Para perguntas abertas, explicações longas ou pesquisa atual, ainda preciso receber um modelo local compatível em uma atualização.")
+            append("Para perguntas abertas, importe um modelo GGUF gratuito nas Configurações para ativar a conversa generativa totalmente no aparelho.")
             if (contextLine.isNotBlank()) append(contextLine)
         }
     }
