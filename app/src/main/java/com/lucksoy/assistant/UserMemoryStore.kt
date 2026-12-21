@@ -61,7 +61,7 @@ object UserMemoryStore {
         }
 
         val rememberMatch = Regex(
-            "^\\s*(?:lembre que|memorize que|guarde na memoria que|salve na memoria que)\\s+(.+)\\s*$",
+            "^\\s*(?:lembre que|memorize que|guarde na mem[oó]ria que|salve na mem[oó]ria que)\\s+(.+)\\s*$",
             RegexOption.IGNORE_CASE
         ).find(rawText)
 
@@ -85,7 +85,7 @@ object UserMemoryStore {
         }
 
         val forgetMatch = Regex(
-            "^\\s*(?:esqueca|remova da memoria|apague da memoria)\\s+(.+)\\s*$",
+            "^\\s*(?:esque[cç]a|remova da mem[oó]ria|apague da mem[oó]ria)\\s+(.+)\\s*$",
             RegexOption.IGNORE_CASE
         ).find(rawText)
         if (forgetMatch != null) {
