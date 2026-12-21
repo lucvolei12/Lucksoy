@@ -274,7 +274,7 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
                         Text("SUA ASSISTENTE PESSOAL", color = TextMuted, fontSize = 9.sp, letterSpacing = 1.8.sp)
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text(if (hasApiKey) "● IA CONFIGURADA" else "○ CONFIGURAR IA", color = if (hasApiKey) Green else TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text(if (hasApiKey) "● CHAVE SALVA" else "○ CONFIGURAR IA", color = if (hasApiKey) Green else TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                         TextButton(onClick = {
                             apiKeyDraft = ""
                             modelDraft = modelName
