@@ -11,6 +11,10 @@
         <package android:name="com.google.android.gm" />
         <package android:name="com.facebook.katana" />
         <package android:name="com.sec.android.app.sbrowser" />
+        <package android:name="com.sec.android.gallery3d" />
+        <package android:name="com.sec.android.app.popupcalculator" />
+        <package android:name="com.sec.android.app.music" />
+        <package android:name="com.samsung.android.messaging" />
     </queries>
     <application
         android:allowBackup="false"
