@@ -560,7 +560,7 @@ private fun SettingsScreen(
             Text(modelStatus, color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
             Spacer(Modifier.height(8.dp))
             Text(
-                "Modelo recomendado para começar: Qwen2.5 0.5B Instruct em GGUF Q4_K_M (cerca de 400 MB). É um modelo pequeno para reduzir o uso de memória no Galaxy A06. A velocidade e a qualidade dependem do aparelho.",
+                "Modelo recomendado para começar: Qwen2.5 0.5B Instruct em GGUF Q4_K_M (cerca de 500 MB). É um modelo pequeno para reduzir o uso de memória no Galaxy A06. A velocidade e a qualidade dependem do aparelho.",
                 color = Blue,
                 fontSize = 11.sp,
                 lineHeight = 17.sp
