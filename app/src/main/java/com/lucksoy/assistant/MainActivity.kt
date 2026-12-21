@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import android.os.Build
 import android.provider.Settings
@@ -124,6 +125,17 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
     var input by remember { mutableStateOf("") }
     var assistantIsDefault by remember { mutableStateOf(isLucksoyDefaultAssistant(context)) }
     var isSending by remember { mutableStateOf(false) }
+    var localModelReady by remember { mutableStateOf(OnDeviceLlm.isLoaded()) }
+    var savedModelAvailable by remember { mutableStateOf(OnDeviceLlm.hasSavedModel(context)) }
+    var modelStatus by remember {
+        mutableStateOf(
+            when {
+                OnDeviceLlm.isLoaded() -> "Modelo local em execução."
+                OnDeviceLlm.hasSavedModel(context) -> "Modelo salvo. Carregue-o para começar."
+                else -> "Nenhum modelo de linguagem importado."
+            }
+        )
+    }
     val listState = rememberLazyListState()
 
     val messages = remember(context) {
@@ -142,6 +154,51 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
         messages.add(ChatMessage(text, false))
         persistRecentMessages()
         if (speak) ttsReference[0]?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lucksoy-auto-response")
+    }
+
+
+    val modelImportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                isSending = true
+                modelStatus = "Copiando e carregando o modelo no aparelho…"
+                try {
+                    val result = OnDeviceLlm.importAndLoad(context, uri)
+                    localModelReady = true
+                    savedModelAvailable = true
+                    modelStatus = "Modelo local carregado e pronto."
+                    addAssistantMessage(result)
+                } catch (error: Exception) {
+                    localModelReady = false
+                    modelStatus = error.message ?: "Falha ao importar o modelo."
+                    addAssistantMessage("Não consegui carregar esse modelo local. ${error.message ?: "Confira o arquivo GGUF e tente novamente."}")
+                } finally {
+                    isSending = false
+                }
+            }
+        }
+    }
+
+    fun loadSavedModel() {
+        if (isSending) return
+        scope.launch {
+            isSending = true
+            modelStatus = "Carregando o modelo salvo…"
+            try {
+                val result = OnDeviceLlm.loadSaved(context)
+                localModelReady = true
+                savedModelAvailable = true
+                modelStatus = "Modelo local carregado e pronto."
+                addAssistantMessage(result)
+            } catch (error: Exception) {
+                localModelReady = false
+                modelStatus = error.message ?: "Não foi possível carregar o modelo."
+            } finally {
+                isSending = false
+            }
+        }
     }
 
     fun submitText(raw: String, speakAnswer: Boolean = false) {
@@ -178,16 +235,25 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
         val conversationSnapshot = messages.dropLast(1).toList()
         scope.launch {
             try {
-                val answer = withContext(Dispatchers.Default) {
-                    OfflineAssistantEngine.reply(
-                        message = value,
-                        agent = agent,
-                        history = conversationSnapshot,
-                        memoryNotes = UserMemoryStore.notes(context)
-                    )
+                val memories = UserMemoryStore.notes(context)
+                val answer = if (localModelReady && OnDeviceLlm.isLoaded()) {
+                    withContext(Dispatchers.IO) {
+                        OnDeviceLlm.reply(value, agent, conversationSnapshot, memories)
+                    }
+                } else {
+                    withContext(Dispatchers.Default) {
+                        OfflineAssistantEngine.reply(
+                            message = value,
+                            agent = agent,
+                            history = conversationSnapshot,
+                            memoryNotes = memories
+                        )
+                    }
                 }
                 addAssistantMessage(answer, speak = speakAnswer)
             } catch (error: Exception) {
+                localModelReady = OnDeviceLlm.isLoaded()
+                modelStatus = error.message ?: "O modelo local encontrou um erro."
                 addAssistantMessage(error.message ?: "Não consegui processar esse pedido localmente.", speak = speakAnswer)
             } finally {
                 isSending = false
@@ -302,7 +368,7 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
                         Text("SUA ASSISTENTE PESSOAL", color = TextMuted, fontSize = 9.sp, letterSpacing = 1.8.sp)
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text("● MODO LOCAL", color = Green, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text(if (localModelReady) "● IA NO APARELHO" else "● MODO LOCAL", color = Green, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                         TextButton(onClick = { selectedTab = 2 }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
                             Text("Configurações  ⚙", color = Purple, fontSize = 11.sp)
                         }
@@ -401,6 +467,19 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
                     1 -> AgentScreen()
                     else -> SettingsScreen(
                         isDefaultAssistant = assistantIsDefault,
+                        modelReady = localModelReady,
+                        modelSaved = savedModelAvailable,
+                        modelStatus = modelStatus,
+                        isBusy = isSending,
+                        onImportModel = { modelImportLauncher.launch(arrayOf("*/*")) },
+                        onLoadSavedModel = { loadSavedModel() },
+                        onOpenModelPage = {
+                            try {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF")))
+                            } catch (_: Exception) {
+                                Toast.makeText(context, "Não foi possível abrir o navegador.", Toast.LENGTH_SHORT).show()
+                            }
+                        },
                         onSetAssistant = { requestAssistantRole() }
                     )
                 }
@@ -458,6 +537,13 @@ private fun AgentScreen() {
 @Composable
 private fun SettingsScreen(
     isDefaultAssistant: Boolean,
+    modelReady: Boolean,
+    modelSaved: Boolean,
+    modelStatus: String,
+    isBusy: Boolean,
+    onImportModel: () -> Unit,
+    onLoadSavedModel: () -> Unit,
+    onOpenModelPage: () -> Unit,
     onSetAssistant: () -> Unit
 ) {
     Column(
@@ -468,21 +554,41 @@ private fun SettingsScreen(
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Inteligência local", color = TextMain, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text("● ATIVA", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(if (modelReady) "● IA ATIVA" else "○ SEM MODELO", color = if (modelReady) Green else TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(8.dp))
-            Text(
-                "A Lucksoy não usa API, assinatura, cartão ou servidor pago. Comandos do celular, memória, cálculos simples, hora e data são processados no próprio aparelho.",
-                color = TextMuted,
-                fontSize = 12.sp,
-                lineHeight = 18.sp
-            )
+            Text(modelStatus, color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
             Spacer(Modifier.height(8.dp))
             Text(
-                "Limite desta versão: ainda não inclui um modelo de linguagem grande. Por isso, conversas abertas e perguntas que exigem conhecimento amplo podem ter respostas limitadas. A base está preparada para receber um modelo local compatível em uma atualização.",
+                "Modelo recomendado para começar: Qwen2.5 0.5B Instruct em GGUF Q4_K_M (cerca de 400 MB). É um modelo pequeno para reduzir o uso de memória no Galaxy A06. A velocidade e a qualidade dependem do aparelho.",
                 color = Blue,
                 fontSize = 11.sp,
                 lineHeight = 17.sp
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = onImportModel,
+                enabled = !isBusy,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Purple)
+            ) {
+                Text("Importar modelo GGUF", color = Color.White)
+            }
+            if (modelSaved && !modelReady) {
+                OutlinedButton(
+                    onClick = onLoadSavedModel,
+                    enabled = !isBusy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Carregar modelo salvo", color = TextMain) }
+            }
+            TextButton(onClick = onOpenModelPage, modifier = Modifier.fillMaxWidth()) {
+                Text("Baixar modelo gratuito ↗", color = Blue)
+            }
+            Text(
+                "Baixe o arquivo Q4_K_M no navegador e depois toque em Importar modelo GGUF. O modelo fica armazenado no próprio aparelho. A primeira carga pode demorar.",
+                color = TextMuted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp
             )
         }
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) {
@@ -503,14 +609,14 @@ private fun SettingsScreen(
             Text("Privacidade e aparelho", color = TextMain, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             Text(
-                "O histórico e as memórias ficam no armazenamento privado deste aparelho. As memórias são criptografadas pelo Android Keystore. A Lucksoy não envia suas conversas para uma API. O reconhecimento de voz e a leitura em voz alta dependem dos serviços e pacotes de idioma instalados no Android; ative o modo offline nesses serviços quando disponível.",
+                "Histórico e memórias ficam no armazenamento privado. As memórias são criptografadas pelo Android Keystore. O modelo GGUF escolhido é copiado para o armazenamento privado e a inferência é executada no próprio aparelho; as mensagens não são enviadas a uma API.",
                 color = TextMuted,
                 fontSize = 12.sp,
                 lineHeight = 18.sp
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                "Memória: diga “lembre que gosto de respostas curtas”, “o que você lembra?” ou “apague minhas memórias”.",
+                "O reconhecimento de voz e a leitura em voz alta dependem dos serviços e pacotes de idioma instalados no Android. Ative o modo offline nesses serviços quando disponível.",
                 color = TextMuted,
                 fontSize = 11.sp,
                 lineHeight = 16.sp
@@ -526,7 +632,7 @@ private fun SettingsScreen(
                 lineHeight = 18.sp
             )
         }
-        Text("lucksoy · versão 1.4.0 · modo local", color = TextMuted, fontSize = 11.sp)
+        Text("lucksoy · versão 1.5.0 · IA local", color = TextMuted, fontSize = 11.sp)
     }
 }
 
