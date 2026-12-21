@@ -16,6 +16,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -32,6 +33,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
@@ -122,7 +125,7 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
     val messages = remember(context) {
         mutableStateListOf<ChatMessage>().apply {
             addAll(ChatHistoryStore.load(context))
-            if (isEmpty()) add(ChatMessage("Oi! Eu sou a Lucksoy. 💜\nSua assistente pessoal está pronta. Como posso ajudar?", false))
+            if (isEmpty()) add(ChatMessage("Oi! Eu sou a Lucksoy.\nSua assistente pessoal está pronta. Como posso ajudar?", false))
         }
     }
 
@@ -156,7 +159,7 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
 
         val apiKey = keyStore.readApiKey()
         if (apiKey.isBlank()) {
-            addAssistantMessage("Para conversar com a IA de verdade, adicione sua chave de API em Configurações. A chave fica criptografada no armazenamento seguro do Android. 💜")
+            addAssistantMessage("Para conversar com a IA de verdade, adicione sua chave de API em Configurações. A chave fica criptografada no armazenamento seguro do Android.")
             return
         }
 
@@ -251,14 +254,11 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                 Spacer(Modifier.height(18.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(48.dp).background(
-                            Brush.linearGradient(listOf(Purple, Blue)), CircleShape
-                        ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("L", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Black)
-                    }
+                    Image(
+                        painter = painterResource(R.drawable.lucksoy_mascot),
+                        contentDescription = "Mascote oficial da Lucksoy",
+                        modifier = Modifier.size(48.dp).clip(CircleShape)
+                    )
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("lucksoy", color = TextMain, fontSize = 25.sp, fontWeight = FontWeight.Bold)
@@ -300,7 +300,7 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
                             }
                             TextButton(onClick = {
                                 messages.clear()
-                                messages.add(ChatMessage("Conversa limpa. Vamos começar de novo? 💜", false))
+                                messages.add(ChatMessage("Conversa limpa. Vamos começar de novo?", false))
                                 ChatHistoryStore.clear(context)
                                 ChatHistoryStore.save(context, messages.toList())
                             }) { Text("Limpar", color = Purple) }
@@ -358,7 +358,7 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
                                         launchVoice(context) { voiceLauncher.launch(it) }
                                     } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                 }
-                            ) { Text("🎙", fontSize = 20.sp) }
+                            ) { MicGlyph() }
                             IconButton(
                                 enabled = input.isNotBlank() && !isSending,
                                 onClick = { submitText(input) },
@@ -656,5 +656,43 @@ private fun launchVoice(context: android.content.Context, launch: (Intent) -> Un
         launch(intent)
     } catch (_: Exception) {
         Toast.makeText(context, "Não foi possível iniciar o reconhecimento de voz.", Toast.LENGTH_SHORT).show()
+    }
+}
+
+
+@Composable
+private fun MicGlyph() {
+    androidx.compose.foundation.Canvas(
+        modifier = Modifier.size(width = 22.dp, height = 24.dp)
+    ) {
+        val cx = size.width / 2f
+        val stroke = 1.8.dp.toPx()
+        drawRoundRect(
+            color = Color.White,
+            topLeft = androidx.compose.ui.geometry.Offset(cx - 3.2.dp.toPx(), 1.dp.toPx()),
+            size = androidx.compose.ui.geometry.Size(6.4.dp.toPx(), 12.dp.toPx()),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.2.dp.toPx())
+        )
+        drawArc(
+            color = Color.White,
+            startAngle = 0f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = androidx.compose.ui.geometry.Offset(cx - 7.dp.toPx(), 5.dp.toPx()),
+            size = androidx.compose.ui.geometry.Size(14.dp.toPx(), 14.dp.toPx()),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke)
+        )
+        drawLine(
+            color = Color.White,
+            start = androidx.compose.ui.geometry.Offset(cx, 18.dp.toPx()),
+            end = androidx.compose.ui.geometry.Offset(cx, 21.dp.toPx()),
+            strokeWidth = stroke
+        )
+        drawLine(
+            color = Color.White,
+            start = androidx.compose.ui.geometry.Offset(cx - 4.dp.toPx(), 22.dp.toPx()),
+            end = androidx.compose.ui.geometry.Offset(cx + 4.dp.toPx(), 22.dp.toPx()),
+            strokeWidth = stroke
+        )
     }
 }
