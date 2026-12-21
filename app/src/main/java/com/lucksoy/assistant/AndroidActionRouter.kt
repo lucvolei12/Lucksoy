@@ -2,7 +2,9 @@ package com.lucksoy.assistant
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.net.Uri
+import android.provider.AlarmClock
 import android.provider.Settings
 import java.text.Normalizer
 
@@ -68,7 +70,7 @@ object AndroidActionRouter {
         }
 
 
-        val smsMatch = Regex("^(?:mandar|enviar) mensagem para ([+0-9() .-]{7,}) (?:dizendo|com texto|texto) (.+)$").find(text)
+        val smsMatch = Regex("^(?:mandar|enviar) mensagem para ([+0-9() .-]{7,}) (?:dizendo|com texto|texto) (.+)$", RegexOption.IGNORE_CASE).find(rawText.trim())
         if (smsMatch != null) {
             val number = smsMatch.groupValues[1].filter { it.isDigit() || it == '+' }
             val body = smsMatch.groupValues[2].trim()
@@ -82,6 +84,49 @@ object AndroidActionRouter {
                 messageIntent,
                 "Abri o aplicativo de mensagens com o texto preenchido. Confira e toque em enviar quando quiser."
             )
+        }
+
+
+        val alarmMatch = Regex("^(?:definir|criar|colocar|ativar) alarme para (\\d{1,2})(?::|h)(\\d{2})$").find(text)
+        if (alarmMatch != null) {
+            val hour = alarmMatch.groupValues[1].toIntOrNull() ?: -1
+            val minute = alarmMatch.groupValues[2].toIntOrNull() ?: -1
+            if (hour !in 0..23 || minute !in 0..59) {
+                return LocalActionResult.NeedsSetup("Horário inválido. Diga, por exemplo: definir alarme para 07:30.")
+            }
+            val alarmIntent = Intent(AlarmClock.ACTION_SET_ALARM)
+                .putExtra(AlarmClock.EXTRA_HOUR, hour)
+                .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                .putExtra(AlarmClock.EXTRA_MESSAGE, "Lucksoy")
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+            return launch(context, alarmIntent, "Abri a tela para configurar o alarme das %02d:%02d. Confirme no relógio.".format(hour, minute))
+        }
+
+        val volumePercentMatch = Regex("^(?:volume|som)(?: da musica)? (?:para|em) (\\d{1,3}) ?%?$").find(text)
+        val volumeMax = text in listOf("volume no maximo", "aumentar volume ao maximo", "som no maximo")
+        val volumeUp = text in listOf("aumentar volume", "aumentar o volume")
+        val volumeDown = text in listOf("diminuir volume", "diminuir o volume")
+        val volumeMute = text in listOf("silenciar", "mutar", "volume no zero", "volume minimo")
+        if (volumePercentMatch != null || volumeMax || volumeUp || volumeDown || volumeMute) {
+            return try {
+                val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                val current = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                val target = when {
+                    volumeMax -> max
+                    volumeUp -> (current + 2).coerceAtMost(max)
+                    volumeDown -> (current - 2).coerceAtLeast(0)
+                    volumeMute -> 0
+                    else -> {
+                        val percent = volumePercentMatch!!.groupValues[1].toInt().coerceIn(0, 100)
+                        (max * percent / 100f).toInt()
+                    }
+                }
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+                LocalActionResult.Done("Volume de mídia ajustado para ${(target * 100 / max.coerceAtLeast(1))}%.")
+            } catch (_: Exception) {
+                LocalActionResult.Failed("O Android não permitiu ajustar o volume de mídia.")
+            }
         }
 
         val dialMatch = Regex("^(?:ligar|telefonar) (?:para )?([+0-9() .-]{7,})$").find(text)
