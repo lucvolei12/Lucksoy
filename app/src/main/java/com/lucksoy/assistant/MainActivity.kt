@@ -275,29 +275,8 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
         else Toast.makeText(context, "Permissão de microfone negada.", Toast.LENGTH_SHORT).show()
     }
 
-    val assistantRoleLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) {
-        assistantIsDefault = isLucksoyDefaultAssistant(context)
-        Toast.makeText(
-            context,
-            if (assistantIsDefault) "Lucksoy definida como assistente digital." else "A Lucksoy não foi selecionada como assistente.",
-            Toast.LENGTH_LONG
-        ).show()
-    }
-
     fun requestAssistantRole() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val roleManager = context.getSystemService(RoleManager::class.java)
-            if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
-                if (roleManager.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
-                    assistantIsDefault = true
-                    Toast.makeText(context, "A Lucksoy já é sua assistente padrão.", Toast.LENGTH_SHORT).show()
-                } else {
-                    assistantRoleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
-                }
-            } else openVoiceInputSettings(context)
-        } else openVoiceInputSettings(context)
+        openVoiceInputSettings(context)
     }
 
     LaunchedEffect(launchVoiceOnOpen) {
@@ -632,7 +611,7 @@ private fun SettingsScreen(
                 lineHeight = 18.sp
             )
         }
-        Text("lucksoy · versão 1.5.0 · IA local", color = TextMuted, fontSize = 11.sp)
+        Text("lucksoy · versão 1.5.1 · IA local", color = TextMuted, fontSize = 11.sp)
     }
 }
 
@@ -719,6 +698,12 @@ private fun MessageBubble(message: ChatMessage, onSpeak: () -> Unit) {
 }
 
 private fun isLucksoyDefaultAssistant(context: android.content.Context): Boolean {
+    val selectedService = Settings.Secure.getString(
+        context.contentResolver,
+        "voice_interaction_service"
+    )
+    if (selectedService?.startsWith("${context.packageName}/") == true) return true
+
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
     return try {
         val roleManager = context.getSystemService(RoleManager::class.java)
@@ -731,11 +716,31 @@ private fun isLucksoyDefaultAssistant(context: android.content.Context): Boolean
 }
 
 private fun openVoiceInputSettings(context: android.content.Context) {
-    try {
-        context.startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (_: Exception) {
-        Toast.makeText(context, "Abra Configurações > Aplicativos > Apps padrão > Assistente digital.", Toast.LENGTH_LONG).show()
+    // This is the system's public entry point for changing the digital/voice assistant.
+    // On Galaxy phones it opens the Samsung assistant-selection settings page.
+    val actions = listOf(
+        Settings.ACTION_VOICE_INPUT_SETTINGS,
+        Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS,
+        Settings.ACTION_SETTINGS
+    )
+
+    for (action in actions) {
+        val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            if (intent.resolveActivity(context.packageManager) != null) {
+                context.startActivity(intent)
+                return
+            }
+        } catch (_: Exception) {
+            // Try the next system settings entry point.
+        }
     }
+
+    Toast.makeText(
+        context,
+        "Abra Configurações > Aplicativos > Apps padrão > Assistente digital.",
+        Toast.LENGTH_LONG
+    ).show()
 }
 
 private fun launchVoice(context: android.content.Context, launch: (Intent) -> Unit) {
