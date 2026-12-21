@@ -120,6 +120,7 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
     var modelDraft by remember { mutableStateOf(modelName) }
     var webSearchDraft by remember { mutableStateOf(webSearchEnabled) }
     var revealKey by remember { mutableStateOf(false) }
+    var modelMenuExpanded by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     val messages = remember(context) {
@@ -429,13 +430,50 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
                                 }
                             }
                         )
-                        OutlinedTextField(
-                            value = modelDraft,
-                            onValueChange = { modelDraft = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Modelo da API") },
-                            singleLine = true
-                        )
+                        Text("Modelo de inteligência", color = TextMuted, fontSize = 11.sp)
+                        Box {
+                            OutlinedButton(
+                                onClick = { modelMenuExpanded = true },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = TextMain)
+                            ) {
+                                Text(modelDisplayName(modelDraft), modifier = Modifier.weight(1f))
+                                Text("⌄", color = Blue, fontSize = 18.sp)
+                            }
+                            DropdownMenu(
+                                expanded = modelMenuExpanded,
+                                onDismissRequest = { modelMenuExpanded = false },
+                                modifier = Modifier.background(Panel)
+                            ) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text("GPT-6.2 Sol", color = TextMain, fontWeight = FontWeight.SemiBold)
+                                            Text("Equilíbrio recomendado", color = TextMuted, fontSize = 10.sp)
+                                        }
+                                    },
+                                    onClick = { modelDraft = "gpt-6.2-sol"; modelMenuExpanded = false }
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text("GPT-6.3 Astra", color = TextMain, fontWeight = FontWeight.SemiBold)
+                                            Text("Maior capacidade e custo", color = TextMuted, fontSize = 10.sp)
+                                        }
+                                    },
+                                    onClick = { modelDraft = "gpt-6.3-astra"; modelMenuExpanded = false }
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text("GPT-6 Luna", color = TextMain, fontWeight = FontWeight.SemiBold)
+                                            Text("Mais econômico", color = TextMuted, fontSize = 10.sp)
+                                        }
+                                    },
+                                    onClick = { modelDraft = "gpt-6-luna"; modelMenuExpanded = false }
+                                )
+                            }
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("Pesquisa na internet", color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -443,7 +481,7 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
                             }
                             Switch(checked = webSearchDraft, onCheckedChange = { webSearchDraft = it })
                         }
-                        Text("A chave é criptografada com o Android Keystore e não é enviada para o repositório.", color = TextMuted, fontSize = 11.sp)
+                        Text("A chave é criptografada com o Android Keystore e não é enviada para o repositório. O consumo da API é cobrado separadamente.", color = TextMuted, fontSize = 11.sp)
                     }
                 },
                 confirmButton = {
@@ -570,7 +608,7 @@ private fun SettingsScreen(
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) {
             Text("Ações disponíveis", color = TextMain, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
-            Text("A Lucksoy pode abrir apps e telas do Android, ajustar o volume de mídia, preparar SMS, abrir o discador para você confirmar a ligação e abrir o Relógio para configurar alarmes. Comandos: “volume no máximo”, “definir alarme para 07:30”, “enviar mensagem para 14999990000 dizendo Olá”.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
+            Text("A Lucksoy pode abrir apps e telas do Android, ajustar o volume de mídia, preparar SMS, abrir o discador para você confirmar a ligação e abrir o Relógio para alarmes e temporizadores. Comandos: “volume no máximo”, “definir alarme para 07:30”, “temporizador de 10 minutos” e “enviar mensagem para 14999990000 dizendo Olá”.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
         }
         Text("Lucksoy · versão 1.2.0 · Android 8.0+", color = TextMuted, fontSize = 11.sp)
     }
@@ -643,6 +681,16 @@ private fun MessageBubble(message: ChatMessage, onSpeak: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+
+private fun modelDisplayName(modelId: String): String {
+    return when (modelId) {
+        "gpt-6.2-sol" -> "GPT-6.2 Sol · Equilibrado"
+        "gpt-6.3-astra" -> "GPT-6.3 Astra · Mais avançado"
+        "gpt-6-luna" -> "GPT-6 Luna · Econômico"
+        else -> modelId
     }
 }
 
