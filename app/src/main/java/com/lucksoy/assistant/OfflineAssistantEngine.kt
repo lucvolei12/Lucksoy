@@ -36,7 +36,7 @@ object OfflineAssistantEngine {
 
             containsAny(normalized, "que dia", "qual a data", "data de hoje", "dia de hoje") -> {
                 val date = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM 'de' yyyy", ptBr))
-                return "Hoje é \${date.replaceFirstChar { it.uppercase(ptBr) }}."
+                return "Hoje é ${date.replaceFirstChar { it.uppercase(ptBr) }}."
             }
 
             containsAny(normalized, "quem e voce", "quem e a lucksoy", "o que e a lucksoy") ->
@@ -55,8 +55,8 @@ object OfflineAssistantEngine {
                 return if (memoryNotes.isEmpty()) {
                     "Ainda não há memórias salvas. Você pode dizer: “lembre que gosto de respostas curtas”."
                 } else {
-                    "Estas são as memórias salvas neste aparelho:\\n" +
-                        memoryNotes.takeLast(20).joinToString("\\n") { "• $it" }
+                    "Estas são as memórias salvas neste aparelho:\n" +
+                        memoryNotes.takeLast(20).joinToString("\n") { "• $it" }
                 }
             }
 
@@ -76,9 +76,9 @@ object OfflineAssistantEngine {
         }
 
         val previousContext = history.lastOrNull { it.fromUser }?.text
-        val contextLine = previousContext?.let { "\\n\\nTambém posso levar em conta sua mensagem anterior: “$it”" }.orEmpty()
+        val contextLine = previousContext?.let { "\n\nTambém posso levar em conta sua mensagem anterior: “$it”" }.orEmpty()
         return buildString {
-            append("O agente \${agent.name} (\${agent.role}) identificou seu pedido. ")
+            append("O agente ${agent.name} (${agent.role}) identificou seu pedido. ")
             append("Nesta versão gratuita, meu núcleo de conversa ainda é básico e não contém um modelo de linguagem grande instalado. ")
             append("Não vou inventar uma resposta. Posso executar ações locais, cuidar das memórias, calcular expressões e responder hora/data. ")
             append("Para perguntas abertas, explicações longas ou pesquisa atual, ainda preciso receber um modelo local compatível em uma atualização.")
@@ -87,13 +87,13 @@ object OfflineAssistantEngine {
     }
 
     private fun capabilities() =
-        "Posso fazer estas tarefas sem API paga:\\n" +
-            "• Abrir apps como YouTube, WhatsApp, Spotify e Configurações.\\n" +
-            "• Ajustar o volume e abrir câmera, discador, relógio e configurações.\\n" +
-            "• Preparar SMS e ligações para você revisar e confirmar.\\n" +
-            "• Criar alarmes e temporizadores no app Relógio.\\n" +
-            "• Guardar, consultar e apagar memórias locais.\\n" +
-            "• Fazer contas simples e informar hora e data.\\n" +
+        "Posso fazer estas tarefas sem API paga:\n" +
+            "• Abrir apps como YouTube, WhatsApp, Spotify e Configurações.\n" +
+            "• Ajustar o volume e abrir câmera, discador, relógio e configurações.\n" +
+            "• Preparar SMS e ligações para você revisar e confirmar.\n" +
+            "• Criar alarmes e temporizadores no app Relógio.\n" +
+            "• Guardar, consultar e apagar memórias locais.\n" +
+            "• Fazer contas simples e informar hora e data.\n" +
             "• Ler respostas em voz alta pelo serviço de voz do Android."
 
     private fun isGreeting(text: String): Boolean =
@@ -102,23 +102,23 @@ object OfflineAssistantEngine {
     private fun isMathRequest(text: String): Boolean {
         val explicit = listOf("quanto e", "calcule", "calcular", "resolve", "resolver", "resultado de")
             .any { text.startsWith(it) }
-        val expressionOnly = text.matches(Regex("[0-9\\\\s().,+*/-]+")) &&
+        val expressionOnly = text.matches(Regex("[0-9\\s().,+*/-]+")) &&
             text.any { it in "+*/" || it == '-' }
         return explicit || expressionOnly
     }
 
     private fun calculate(text: String): String? {
         val expression = text
-            .replaceFirst(Regex("^(quanto e|calcule|calcular|resolve|resolver|resultado de)\\\\s*"), "")
+            .replaceFirst(Regex("^(quanto e|calcule|calcular|resolve|resolver|resultado de)\\s*"), "")
             .trim()
             .removeSuffix("?")
             .replace(',', '.')
-        if (expression.isBlank() || !expression.matches(Regex("[0-9\\\\s().+*/-]+"))) return null
+        if (expression.isBlank() || !expression.matches(Regex("[0-9\\s().+*/-]+"))) return null
         return try {
             val result = ExpressionParser(expression).parse()
             if (!result.isFinite() || kotlin.math.abs(result) > 1.0e15) return null
             val formatter = DecimalFormat("0.########", DecimalFormatSymbols(ptBr))
-            "O resultado é \${formatter.format(result)}."
+            "O resultado é ${formatter.format(result)}."
         } catch (_: Exception) {
             null
         }
@@ -129,8 +129,8 @@ object OfflineAssistantEngine {
 
     private fun normalize(value: String): String =
         Normalizer.normalize(value.lowercase(ptBr), Normalizer.Form.NFD)
-            .replace(Regex("\\\\p{Mn}+"), "")
-            .replace(Regex("\\\\s+"), " ")
+            .replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("\\s+"), " ")
             .trim()
 
     private class ExpressionParser(private val source: String) {
