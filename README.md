@@ -1,64 +1,67 @@
-# Lucksoy
+# lucksoy
 
 Assistente pessoal para Android, desenvolvido em Kotlin e Jetpack Compose.
 
-## O que já está implementado
+## Recursos implementados
 
-- Interface escura roxo/azul, adaptada para celular.
-- Conversa com a OpenAI pela Responses API.
+- Interface escura roxo/azul com a arte original do mascote no ícone e no cabeçalho.
+- Conversa com IA pela OpenAI Responses API.
 - Histórico recente salvo localmente no aparelho.
-- Chave de API protegida com criptografia AES/GCM usando Android Keystore.
-- 20 especialidades lógicas coordenadas pela mesma IA (não são 20 modelos separados).
-- Reconhecimento de voz em português com o serviço de voz do Android.
-- Leitura em voz alta das respostas com TextToSpeech.
-- Pesquisa na internet opcional pela ferramenta web_search, com links de fontes no chat.
-- Abertura de atalhos para apps comuns e apps Samsung.
-- Atalhos para telas de Wi-Fi, Bluetooth, som, tela, bateria e configurações.
-- Preparação de mensagem SMS e discador: o usuário revisa e confirma no app do sistema.
-- Integração com o papel de assistente digital do Android, quando o sistema disponibiliza esse papel.
-- Testes unitários básicos para o roteamento de agentes.
-- GitHub Actions para executar testes e compilar um APK de depuração.
+- Memórias locais controladas pelo usuário: “lembre que…”, “o que você lembra?” e “apague minhas memórias”.
+- Chave de API criptografada com AES/GCM usando Android Keystore.
+- 20 especialistas lógicos em quatro equipes de cinco; eles são funções coordenadas por uma única IA.
+- Reconhecimento de voz em português brasileiro.
+- Leitura em voz alta das respostas; respostas a mensagens faladas são lidas automaticamente.
+- Pesquisa na internet opcional com fontes clicáveis no chat.
+- Atalhos para abrir aplicativos comuns e aplicativos Samsung.
+- Atalhos para Wi-Fi, Bluetooth, som, tela, bateria e configurações.
+- Ajuste de volume de mídia, configuração de alarmes, preparo de SMS e abertura do discador para confirmação.
+- Integração com o papel de assistente digital do Android, nos aparelhos que oferecem essa opção.
+- Testes unitários de roteamento de especialistas e build automatizado pelo GitHub Actions.
 
 ## Primeiro uso
 
 1. Instale o APK de depuração gerado pelo GitHub Actions.
-2. Abra a Lucksoy e entre em **Ajustes**.
-3. Crie uma chave no painel da OpenAI e adicione-a nas configurações.
-4. Escolha o modelo que deseja usar. O modelo padrão pode ser alterado.
-5. Ative **Pesquisa na internet** somente quando quiser permitir pesquisas atuais.
+2. Abra **Ajustes** e configure sua chave de API da OpenAI.
+3. O modelo padrão é `gpt-6.2-sol`; você pode editar o nome do modelo nas configurações se sua conta tiver acesso a outro.
+4. Ative **Pesquisa na internet** apenas quando quiser permitir pesquisas atuais.
+5. Para selecionar a Lucksoy como assistente digital, use o botão correspondente em **Ajustes** e aceite a solicitação do Android.
 
-A API da OpenAI é cobrada separadamente da assinatura do ChatGPT. Pesquisas na web também podem gerar custos adicionais. Consulte os preços atuais antes de usar.
+A API da OpenAI é cobrada separadamente da assinatura do ChatGPT. O uso de pesquisa na web também pode gerar custos adicionais. A Lucksoy limita o contexto enviado e o tamanho máximo das respostas para ajudar a controlar o consumo, mas o custo efetivo depende do modelo e do uso.
 
-## Assistente padrão do Android
+## Exemplos de comandos
 
-Na tela **Ajustes**, use **Definir como assistente padrão** e aceite a solicitação do Android. Depois, confira as opções de gesto de assistente do próprio aparelho. A disponibilidade e o gesto variam conforme a versão do Android e a interface Samsung.
+- “Abrir YouTube”, “abrir WhatsApp” ou “abrir Spotify”.
+- “Abrir Wi-Fi”, “abrir Bluetooth” ou “abrir configurações”.
+- “Volume no máximo”, “diminuir volume” ou “volume em 40%”.
+- “Definir alarme para 07:30”.
+- “Ligar para 14999990000” abre o discador com o número; você confirma a chamada.
+- “Enviar mensagem para 14999990000 dizendo Olá” abre o aplicativo de SMS com o texto; você revisa e envia.
+- “Lembre que gosto de respostas curtas”, “o que você lembra?” e “apague minhas memórias”.
 
-A Lucksoy não solicita acesso a capturas de tela ou ao conteúdo de outros aplicativos como parte da configuração do assistente.
+## Assistente digital do Android
 
-## Ações do dispositivo
+A Lucksoy oferece um serviço de interação por voz e permite pedir ao Android para selecioná-la como assistente padrão. Depois da seleção, confira os atalhos e gestos de assistente nas configurações do aparelho. A disponibilidade e o gesto variam conforme o modelo, a versão do Android e a interface Samsung.
 
-Por segurança, alguns pedidos abrem o aplicativo de sistema para revisão. Por exemplo, ao preparar uma mensagem, a Lucksoy abre o app de SMS com o texto preenchido; o usuário ainda precisa tocar em enviar. Para ligações, abre o discador com o número, sem iniciar a chamada automaticamente.
+Não há palavra de ativação permanente (“Ei Lucksoy”) nesta versão. A integração com o papel de assistente precisa ser validada no aparelho real; a compilação automatizada não prova que o gesto está disponível em todos os modelos.
 
-Os atalhos de apps incluem YouTube, WhatsApp, Chrome, Spotify, Instagram, Maps, Gmail, Facebook, Samsung Internet, Galeria, Calculadora, Samsung Music e Mensagens. Um app precisa estar instalado no telefone para abrir.
+## Privacidade
 
-## Privacidade e limitações
+- A chave da API é criptografada no armazenamento local do Android e não é incluída no repositório.
+- O histórico e as memórias ficam no armazenamento local do aplicativo.
+- Ao usar a IA, as mensagens recentes e as memórias que você salvou são transmitidas à OpenAI para gerar a resposta.
+- Com a pesquisa habilitada, a IA pode consultar a web e exibir os links retornados.
+- A Lucksoy não solicita acesso a capturas de tela ou ao conteúdo de outros aplicativos.
+- Mensagens e chamadas exigem confirmação no aplicativo do sistema; a Lucksoy não envia SMS nem liga automaticamente.
 
-- A chave de API é criptografada no armazenamento local do Android e não é incluída no código-fonte.
-- O histórico de conversa fica no armazenamento local do aplicativo.
-- Quando a IA é usada, o texto da conversa é enviado à OpenAI para gerar a resposta.
-- Quando a pesquisa na web está ativada, a IA pode consultar fontes online e exibir os links retornados.
-- Os atalhos de configurações abrem telas do Android; eles não alteram silenciosamente configurações protegidas.
-- A integração com o papel de assistente precisa ser validada em cada fabricante/versão de Android.
-- Não existe ativação por palavra-chave permanente ("Ei Lucksoy") nesta versão.
+## Compilar e testar
 
-## Compilar
-
-O workflow **Build Lucksoy APK** é iniciado em cada push para `main`.
+O workflow **Build Lucksoy APK** roda em cada push para `main`. Ele executa os testes unitários, compila o APK de depuração e publica o artefato `Lucksoy-debug-apk`.
 
 1. Abra a aba **Actions** deste repositório.
 2. Abra a execução mais recente de **Build Lucksoy APK**.
-3. Aguarde o resultado dos testes e da compilação.
-4. Em uma execução concluída com sucesso, baixe o artefato `Lucksoy-debug-apk`.
+3. Verifique se os testes e a compilação terminaram com sucesso.
+4. Baixe o artefato `Lucksoy-debug-apk`.
 5. Extraia o ZIP e instale `app-debug.apk`.
 
-O APK de depuração não é uma versão assinada para distribuição na Play Store.
+O APK de depuração é para testes e não é uma versão assinada para distribuição na Play Store. Ainda é necessário testar no aparelho físico Samsung para validar o comportamento da assistente, o microfone, a voz, os atalhos e o consumo de memória.
