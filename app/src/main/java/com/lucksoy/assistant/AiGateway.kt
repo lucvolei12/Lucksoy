@@ -14,7 +14,8 @@ class AiGateway {
         apiKey: String,
         model: String,
         agent: Agent,
-        history: List<ChatMessage>
+        history: List<ChatMessage>,
+        webSearchEnabled: Boolean
     ): String = withContext(Dispatchers.IO) {
         require(apiKey.isNotBlank()) { "Adicione sua chave de API em Configurações para ativar a IA." }
 
@@ -43,6 +44,18 @@ class AiGateway {
             )
             .put("input", input)
             .put("store", false)
+
+        if (webSearchEnabled) {
+            payload.put(
+                "tools",
+                JSONArray().put(
+                    JSONObject()
+                        .put("type", "web_search")
+                        .put("search_context_size", "low")
+                )
+            )
+            payload.put("max_tool_calls", 2)
+        }
 
         val connection = (URL(RESPONSES_URL).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
@@ -81,18 +94,33 @@ class AiGateway {
 
             val output = response.optJSONArray("output") ?: JSONArray()
             val chunks = mutableListOf<String>()
+            val citations = linkedMapOf<String, String>()
             for (i in 0 until output.length()) {
                 val item = output.optJSONObject(i) ?: continue
-                val content = item.optJSONArray("content") ?: continue
-                for (j in 0 until content.length()) {
-                    val part = content.optJSONObject(j) ?: continue
+                val contentParts = item.optJSONArray("content") ?: continue
+                for (j in 0 until contentParts.length()) {
+                    val part = contentParts.optJSONObject(j) ?: continue
                     if (part.optString("type") == "output_text") {
                         part.optString("text").takeIf { it.isNotBlank() }?.let(chunks::add)
+                        val annotations = part.optJSONArray("annotations") ?: JSONArray()
+                        for (k in 0 until annotations.length()) {
+                            val annotation = annotations.optJSONObject(k) ?: continue
+                            if (annotation.optString("type") == "url_citation") {
+                                val url = annotation.optString("url")
+                                val title = annotation.optString("title").ifBlank { url }
+                                if (url.startsWith("https://") || url.startsWith("http://")) {
+                                    citations[url] = title
+                                }
+                            }
+                        }
                     }
                 }
             }
-            chunks.joinToString("\n").trim().ifBlank {
-                "A IA respondeu, mas não enviou um texto que eu consiga mostrar."
+            val answer = chunks.joinToString("\n").trim()
+            val sourceList = citations.entries.joinToString("\n") { (url, title) -> "• $title — $url" }
+            buildString {
+                append(answer.ifBlank { "A IA respondeu, mas não enviou um texto que eu consiga mostrar." })
+                if (sourceList.isNotBlank()) append("\n\nFontes consultadas:\n").append(sourceList)
             }
         } catch (error: java.net.SocketTimeoutException) {
             throw IllegalStateException("A conexão demorou demais. Confira sua internet e tente novamente.")
