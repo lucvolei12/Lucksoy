@@ -422,7 +422,7 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
                                     Brush.linearGradient(listOf(Purple, Blue)), CircleShape
                                 )
                             ) {
-                                Text("➤", color = Color.White, fontWeight = FontWeight.Bold)
+                                SendGlyph()
                             }
                         }
                     }
@@ -738,7 +738,11 @@ private fun MessageBubble(message: ChatMessage, onSpeak: () -> Unit) {
             )
             if (!message.fromUser) {
                 TextButton(onClick = onSpeak, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
-                    Text("▶ Ouvir resposta", color = Blue, fontSize = 10.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SpeakerGlyph()
+                        Spacer(Modifier.width(5.dp))
+                        Text("Ouvir resposta", color = Blue, fontSize = 10.sp)
+                    }
                 }
             }
         }
@@ -826,6 +830,61 @@ private fun MicGlyph() {
             start = androidx.compose.ui.geometry.Offset(cx - 4.dp.toPx(), 22.dp.toPx()),
             end = androidx.compose.ui.geometry.Offset(cx + 4.dp.toPx(), 22.dp.toPx()),
             strokeWidth = stroke
+        )
+    }
+}
+
+
+@Composable
+private fun SendGlyph() {
+    androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(size.width * 0.08f, size.height * 0.48f)
+            lineTo(size.width * 0.92f, size.height * 0.06f)
+            lineTo(size.width * 0.63f, size.height * 0.94f)
+            lineTo(size.width * 0.48f, size.height * 0.58f)
+            close()
+        }
+        drawPath(path, Color.White)
+        drawLine(
+            Color(0xFF5D4B9C),
+            start = androidx.compose.ui.geometry.Offset(size.width * 0.48f, size.height * 0.58f),
+            end = androidx.compose.ui.geometry.Offset(size.width * 0.92f, size.height * 0.06f),
+            strokeWidth = 1.2.dp.toPx()
+        )
+    }
+}
+
+@Composable
+private fun SpeakerGlyph() {
+    androidx.compose.foundation.Canvas(Modifier.size(16.dp)) {
+        val body = androidx.compose.ui.graphics.Path().apply {
+            moveTo(size.width * 0.08f, size.height * 0.38f)
+            lineTo(size.width * 0.32f, size.height * 0.38f)
+            lineTo(size.width * 0.58f, size.height * 0.16f)
+            lineTo(size.width * 0.58f, size.height * 0.84f)
+            lineTo(size.width * 0.32f, size.height * 0.62f)
+            lineTo(size.width * 0.08f, size.height * 0.62f)
+            close()
+        }
+        drawPath(body, Blue)
+        drawArc(
+            color = Blue,
+            startAngle = -48f,
+            sweepAngle = 96f,
+            useCenter = false,
+            topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.39f, size.height * 0.16f),
+            size = androidx.compose.ui.geometry.Size(size.width * 0.53f, size.height * 0.68f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx())
+        )
+        drawArc(
+            color = Blue,
+            startAngle = -48f,
+            sweepAngle = 96f,
+            useCenter = false,
+            topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.51f, size.height * 0.02f),
+            size = androidx.compose.ui.geometry.Size(size.width * 0.47f, size.height * 0.96f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
         )
     }
 }
