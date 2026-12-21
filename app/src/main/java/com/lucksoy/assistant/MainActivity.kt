@@ -1,10 +1,13 @@
 package com.lucksoy.assistant
 
 import android.Manifest
+import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
+import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
@@ -48,14 +51,32 @@ private val TextMuted = Color(0xFFA6AAC4)
 private val Green = Color(0xFF83E6C0)
 
 class MainActivity : ComponentActivity() {
+    private var launchVoiceOnOpen by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { LucksoyApp() }
+        launchVoiceOnOpen = intent.getBooleanExtra(EXTRA_START_VOICE, false)
+        setContent {
+            LucksoyApp(
+                launchVoiceOnOpen = launchVoiceOnOpen,
+                onVoiceStartConsumed = { launchVoiceOnOpen = false }
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        launchVoiceOnOpen = intent.getBooleanExtra(EXTRA_START_VOICE, false)
+    }
+
+    companion object {
+        const val EXTRA_START_VOICE = "com.lucksoy.assistant.START_VOICE"
     }
 }
 
 @Composable
-private fun LucksoyApp() {
+private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val keyStore = remember(context) { SecureKeyStore(context) }
@@ -80,6 +101,7 @@ private fun LucksoyApp() {
     var input by remember { mutableStateOf("") }
     var modelName by remember { mutableStateOf(preferences.getString("model", AiGateway.DEFAULT_MODEL) ?: AiGateway.DEFAULT_MODEL) }
     var hasApiKey by remember { mutableStateOf(keyStore.readApiKey().isNotBlank()) }
+    var assistantIsDefault by remember { mutableStateOf(isLucksoyDefaultAssistant(context)) }
     var isSending by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var apiKeyDraft by remember { mutableStateOf("") }
@@ -159,6 +181,40 @@ private fun LucksoyApp() {
     ) { granted ->
         if (granted) launchVoice(context) { voiceLauncher.launch(it) }
         else Toast.makeText(context, "Permissão de microfone negada.", Toast.LENGTH_SHORT).show()
+    }
+
+    val assistantRoleLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        assistantIsDefault = isLucksoyDefaultAssistant(context)
+        Toast.makeText(
+            context,
+            if (assistantIsDefault) "Lucksoy definida como assistente digital." else "A Lucksoy não foi selecionada como assistente.",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+
+    fun requestAssistantRole() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val roleManager = context.getSystemService(RoleManager::class.java)
+            if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
+                if (roleManager.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
+                    assistantIsDefault = true
+                    Toast.makeText(context, "A Lucksoy já é sua assistente padrão.", Toast.LENGTH_SHORT).show()
+                } else {
+                    assistantRoleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
+                }
+            } else openVoiceInputSettings(context)
+        } else openVoiceInputSettings(context)
+    }
+
+    LaunchedEffect(launchVoiceOnOpen) {
+        if (launchVoiceOnOpen) {
+            onVoiceStartConsumed()
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                launchVoice(context) { voiceLauncher.launch(it) }
+            } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
     }
 
     LaunchedEffect(messages.size, isSending) {
@@ -305,6 +361,8 @@ private fun LucksoyApp() {
                     else -> SettingsScreen(
                         hasApiKey = hasApiKey,
                         modelName = modelName,
+                        isDefaultAssistant = assistantIsDefault,
+                        onSetAssistant = { requestAssistantRole() },
                         onOpenSettings = {
                             apiKeyDraft = ""
                             modelDraft = modelName
@@ -419,6 +477,8 @@ private fun AgentScreen() {
 private fun SettingsScreen(
     hasApiKey: Boolean,
     modelName: String,
+    isDefaultAssistant: Boolean,
+    onSetAssistant: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenApiKeys: () -> Unit
 ) {
@@ -435,6 +495,20 @@ private fun SettingsScreen(
                 Text(if (hasApiKey) "Gerenciar conexão" else "Configurar IA", color = Color.White)
             }
             TextButton(onClick = onOpenApiKeys) { Text("Criar/gerenciar chave de API ↗", color = Blue) }
+        }
+        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) {
+            Text("Assistente digital do Android", color = TextMain, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (isDefaultAssistant) "A Lucksoy está selecionada como assistente digital." else "Peça ao Android para usar a Lucksoy como assistente. O gesto disponível depende das opções do aparelho.",
+                color = TextMuted,
+                fontSize = 12.sp,
+                lineHeight = 18.sp
+            )
+            Spacer(Modifier.height(9.dp))
+            Button(onClick = onSetAssistant, colors = ButtonDefaults.buttonColors(containerColor = PanelLight)) {
+                Text(if (isDefaultAssistant) "Ver assistente padrão" else "Definir como assistente padrão", color = TextMain)
+            }
         }
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) {
             Text("Privacidade e aparelho", color = TextMain, fontWeight = FontWeight.Bold)
@@ -487,6 +561,26 @@ private fun MessageBubble(message: ChatMessage, onSpeak: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+private fun isLucksoyDefaultAssistant(context: android.content.Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+    return try {
+        val roleManager = context.getSystemService(RoleManager::class.java)
+        roleManager != null &&
+            roleManager.isRoleAvailable(RoleManager.ROLE_ASSISTANT) &&
+            roleManager.isRoleHeld(RoleManager.ROLE_ASSISTANT)
+    } catch (_: Exception) {
+        false
+    }
+}
+
+private fun openVoiceInputSettings(context: android.content.Context) {
+    try {
+        context.startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: Exception) {
+        Toast.makeText(context, "Abra Configurações > Aplicativos > Apps padrão > Assistente digital.", Toast.LENGTH_LONG).show()
     }
 }
 
