@@ -20,11 +20,14 @@ class AiGateway {
         require(apiKey.isNotBlank()) { "Adicione sua chave de API em Configurações para ativar a IA." }
 
         val input = JSONArray()
-        history.takeLast(18).forEach { message ->
+        history.takeLast(12).forEach { message ->
+            val boundedText = if (message.text.length > MAX_MESSAGE_CHARS) {
+                message.text.takeLast(MAX_MESSAGE_CHARS)
+            } else message.text
             input.put(
                 JSONObject()
                     .put("role", if (message.fromUser) "user" else "assistant")
-                    .put("content", message.text)
+                    .put("content", boundedText)
             )
         }
 
@@ -44,6 +47,8 @@ class AiGateway {
             )
             .put("input", input)
             .put("store", false)
+            .put("max_output_tokens", 1200)
+            .put("reasoning", JSONObject().put("effort", "low"))
 
         if (webSearchEnabled) {
             payload.put(
@@ -132,7 +137,8 @@ class AiGateway {
     }
 
     companion object {
-        const val DEFAULT_MODEL = "gpt-6.3-astra"
+        const val DEFAULT_MODEL = "gpt-6.2-sol"
+        private const val MAX_MESSAGE_CHARS = 4_000
         private const val RESPONSES_URL = "https://api.openai.com/v1/responses"
     }
 }
