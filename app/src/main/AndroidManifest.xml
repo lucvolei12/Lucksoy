@@ -18,6 +18,8 @@
     </queries>
     <application
         android:allowBackup="false"
+        android:icon="@drawable/lucksoy_mascot"
+        android:roundIcon="@drawable/lucksoy_mascot"
         android:label="Lucksoy"
         android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
