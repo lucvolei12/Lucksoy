@@ -278,6 +278,7 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
             Column(
                 Modifier.fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .imePadding()
                     .padding(horizontal = 16.dp)
             ) {
                 Spacer(Modifier.height(18.dp))
