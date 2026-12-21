@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Bundle
 import android.os.Build
 import android.provider.Settings
@@ -53,13 +52,13 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 private val Ink = Color(0xFF080A16)
@@ -107,7 +106,6 @@ class MainActivity : ComponentActivity() {
 private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val keyStore = remember(context) { SecureKeyStore(context) }
     val ttsReference = remember { arrayOfNulls<TextToSpeech>(1) }
     DisposableEffect(context) {
         val engine = TextToSpeech(context) { status ->
@@ -122,22 +120,10 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
             ttsReference[0] = null
         }
     }
-    val preferences = remember(context) {
-        context.getSharedPreferences("lucksoy_preferences", android.content.Context.MODE_PRIVATE)
-    }
     var selectedTab by remember { mutableIntStateOf(0) }
     var input by remember { mutableStateOf("") }
-    var modelName by remember { mutableStateOf(preferences.getString("model", AiGateway.DEFAULT_MODEL) ?: AiGateway.DEFAULT_MODEL) }
-    var webSearchEnabled by remember { mutableStateOf(preferences.getBoolean("web_search", false)) }
-    var hasApiKey by remember { mutableStateOf(keyStore.readApiKey().isNotBlank()) }
     var assistantIsDefault by remember { mutableStateOf(isLucksoyDefaultAssistant(context)) }
     var isSending by remember { mutableStateOf(false) }
-    var showSettings by remember { mutableStateOf(false) }
-    var apiKeyDraft by remember { mutableStateOf("") }
-    var modelDraft by remember { mutableStateOf(modelName) }
-    var webSearchDraft by remember { mutableStateOf(webSearchEnabled) }
-    var revealKey by remember { mutableStateOf(false) }
-    var modelMenuExpanded by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     val messages = remember(context) {
@@ -187,27 +173,22 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
             LocalActionResult.NotHandled -> Unit
         }
 
-        val apiKey = keyStore.readApiKey()
-        if (apiKey.isBlank()) {
-            addAssistantMessage("Para conversar com a IA de verdade, adicione sua chave de API em Configurações. A chave fica criptografada no armazenamento seguro do Android.", speak = speakAnswer)
-            return
-        }
-
         isSending = true
         val agent = AgentCatalog.choose(value)
+        val conversationSnapshot = messages.dropLast(1).toList()
         scope.launch {
             try {
-                val answer = AiGateway().reply(
-                    apiKey = apiKey,
-                    model = modelName,
-                    agent = agent,
-                    history = messages.toList(),
-                    webSearchEnabled = webSearchEnabled,
-                    memoryNotes = UserMemoryStore.notes(context)
-                )
+                val answer = withContext(Dispatchers.Default) {
+                    OfflineAssistantEngine.reply(
+                        message = value,
+                        agent = agent,
+                        history = conversationSnapshot,
+                        memoryNotes = UserMemoryStore.notes(context)
+                    )
+                }
                 addAssistantMessage(answer, speak = speakAnswer)
             } catch (error: Exception) {
-                addAssistantMessage(error.message ?: "Não consegui completar a resposta. Tente novamente.", speak = speakAnswer)
+                addAssistantMessage(error.message ?: "Não consegui processar esse pedido localmente.", speak = speakAnswer)
             } finally {
                 isSending = false
             }
@@ -321,13 +302,8 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
                         Text("SUA ASSISTENTE PESSOAL", color = TextMuted, fontSize = 9.sp, letterSpacing = 1.8.sp)
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text(if (hasApiKey) "● CHAVE SALVA" else "○ CONFIGURAR IA", color = if (hasApiKey) Green else TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        TextButton(onClick = {
-                            apiKeyDraft = ""
-                            modelDraft = modelName
-                            webSearchDraft = webSearchEnabled
-                            showSettings = true
-                        }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                        Text("● MODO LOCAL", color = Green, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        TextButton(onClick = { selectedTab = 2 }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
                             Text("Configurações  ⚙", color = Purple, fontSize = 11.sp)
                         }
                     }
@@ -339,11 +315,7 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
                 ) {
                     NavPill("Conversa", selectedTab == 0, Modifier.weight(1f)) { selectedTab = 0 }
                     NavPill("Agentes", selectedTab == 1, Modifier.weight(1f)) { selectedTab = 1 }
-                    NavPill("Ajustes", selectedTab == 2, Modifier.weight(1f)) {
-                        selectedTab = 2
-                        modelDraft = modelName
-                        webSearchDraft = webSearchEnabled
-                    }
+                    NavPill("Ajustes", selectedTab == 2, Modifier.weight(1f)) { selectedTab = 2 }
                 }
                 Spacer(Modifier.height(14.dp))
 
@@ -428,141 +400,13 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
                     }
                     1 -> AgentScreen()
                     else -> SettingsScreen(
-                        hasApiKey = hasApiKey,
-                        modelName = modelName,
-                        webSearchEnabled = webSearchEnabled,
                         isDefaultAssistant = assistantIsDefault,
-                        onSetAssistant = { requestAssistantRole() },
-                        onOpenSettings = {
-                            apiKeyDraft = ""
-                            modelDraft = modelName
-                            webSearchDraft = webSearchEnabled
-                            showSettings = true
-                        },
-                        onOpenApiKeys = {
-                            try {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://platform.openai.com/api-keys")))
-                            } catch (_: Exception) {
-                                Toast.makeText(context, "Não foi possível abrir o navegador.", Toast.LENGTH_SHORT).show()
-                            }
-                        }
+                        onSetAssistant = { requestAssistantRole() }
                     )
                 }
             }
         }
 
-        if (showSettings) {
-            AlertDialog(
-                onDismissRequest = { showSettings = false },
-                containerColor = Panel,
-                title = { Text("Configurar inteligência", color = TextMain, fontWeight = FontWeight.Bold) },
-                text = {
-                    Column(
-                        Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            "A Lucksoy usa a API da OpenAI para responder. Essa API é cobrada separadamente do ChatGPT.",
-                            color = TextMuted,
-                            fontSize = 12.sp
-                        )
-                        OutlinedTextField(
-                            value = apiKeyDraft,
-                            onValueChange = { apiKeyDraft = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Chave de API") },
-                            placeholder = { Text(if (hasApiKey) "Chave salva · digite para substituir" else "sk-…") },
-                            singleLine = true,
-                            visualTransformation = if (revealKey) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = {
-                                TextButton(onClick = { revealKey = !revealKey }) {
-                                    Text(if (revealKey) "Ocultar" else "Mostrar", color = Purple)
-                                }
-                            }
-                        )
-                        Text("Modelo de inteligência", color = TextMuted, fontSize = 11.sp)
-                        Box {
-                            OutlinedButton(
-                                onClick = { modelMenuExpanded = true },
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = TextMain)
-                            ) {
-                                Text(modelDisplayName(modelDraft), modifier = Modifier.weight(1f))
-                                Text("⌄", color = Blue, fontSize = 18.sp)
-                            }
-                            DropdownMenu(
-                                expanded = modelMenuExpanded,
-                                onDismissRequest = { modelMenuExpanded = false },
-                                modifier = Modifier.background(Panel)
-                            ) {
-                                DropdownMenuItem(
-                                    text = {
-                                        Column {
-                                            Text("GPT-6.2 Sol", color = TextMain, fontWeight = FontWeight.SemiBold)
-                                            Text("Equilíbrio recomendado", color = TextMuted, fontSize = 10.sp)
-                                        }
-                                    },
-                                    onClick = { modelDraft = "gpt-6.2-sol"; modelMenuExpanded = false }
-                                )
-                                DropdownMenuItem(
-                                    text = {
-                                        Column {
-                                            Text("GPT-6.3 Astra", color = TextMain, fontWeight = FontWeight.SemiBold)
-                                            Text("Maior capacidade e custo", color = TextMuted, fontSize = 10.sp)
-                                        }
-                                    },
-                                    onClick = { modelDraft = "gpt-6.3-astra"; modelMenuExpanded = false }
-                                )
-                                DropdownMenuItem(
-                                    text = {
-                                        Column {
-                                            Text("GPT-6 Luna", color = TextMain, fontWeight = FontWeight.SemiBold)
-                                            Text("Mais econômico", color = TextMuted, fontSize = 10.sp)
-                                        }
-                                    },
-                                    onClick = { modelDraft = "gpt-6-luna"; modelMenuExpanded = false }
-                                )
-                            }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Pesquisa na internet", color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                Text("Permite consultar informações atuais e mostrar fontes. Pode gerar custos adicionais da API.", color = TextMuted, fontSize = 10.sp, lineHeight = 15.sp)
-                            }
-                            Switch(checked = webSearchDraft, onCheckedChange = { webSearchDraft = it })
-                        }
-                        Text("A chave é criptografada com o Android Keystore e não é enviada para o repositório. O consumo da API é cobrado separadamente.", color = TextMuted, fontSize = 11.sp)
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        if (apiKeyDraft.isNotBlank()) keyStore.saveApiKey(apiKeyDraft.trim())
-                        modelName = modelDraft.trim().ifBlank { AiGateway.DEFAULT_MODEL }
-                        preferences.edit()
-                            .putString("model", modelName)
-                            .putBoolean("web_search", webSearchDraft)
-                            .apply()
-                        webSearchEnabled = webSearchDraft
-                        hasApiKey = keyStore.readApiKey().isNotBlank()
-                        showSettings = false
-                        Toast.makeText(context, "Configurações salvas.", Toast.LENGTH_SHORT).show()
-                    }) { Text("Salvar", color = Purple, fontWeight = FontWeight.Bold) }
-                },
-                dismissButton = {
-                    Row {
-                        if (hasApiKey) {
-                            TextButton(onClick = {
-                                keyStore.saveApiKey("")
-                                hasApiKey = false
-                                apiKeyDraft = ""
-                                Toast.makeText(context, "Chave removida deste aparelho.", Toast.LENGTH_SHORT).show()
-                            }) { Text("Remover chave", color = Color(0xFFFF9AAB), fontSize = 11.sp) }
-                        }
-                        TextButton(onClick = { showSettings = false }) { Text("Fechar", color = TextMuted) }
-                    }
-                }
-            )
-        }
     }
 }
 
@@ -613,13 +457,8 @@ private fun AgentScreen() {
 
 @Composable
 private fun SettingsScreen(
-    hasApiKey: Boolean,
-    modelName: String,
-    webSearchEnabled: Boolean,
     isDefaultAssistant: Boolean,
-    onSetAssistant: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenApiKeys: () -> Unit
+    onSetAssistant: () -> Unit
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
@@ -627,17 +466,24 @@ private fun SettingsScreen(
     ) {
         Text("Configurações", color = TextMain, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) {
-            Text("Inteligência artificial", color = TextMain, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            Text(if (hasApiKey) "Chave configurada neste aparelho." else "Configure sua chave de API para ativar as respostas inteligentes.", color = TextMuted, fontSize = 12.sp)
-            Spacer(Modifier.height(8.dp))
-            Text("Modelo: $modelName", color = Blue, fontSize = 12.sp)
-            Text(if (webSearchEnabled) "Pesquisa na internet: ativada" else "Pesquisa na internet: desativada", color = TextMuted, fontSize = 11.sp)
-            Spacer(Modifier.height(10.dp))
-            Button(onClick = onOpenSettings, colors = ButtonDefaults.buttonColors(containerColor = Purple)) {
-                Text(if (hasApiKey) "Gerenciar conexão" else "Configurar IA", color = Color.White)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Inteligência local", color = TextMain, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("● ATIVA", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
-            TextButton(onClick = onOpenApiKeys) { Text("Criar/gerenciar chave de API ↗", color = Blue) }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "A Lucksoy não usa API, assinatura, cartão ou servidor pago. Comandos do celular, memória, cálculos simples, hora e data são processados no próprio aparelho.",
+                color = TextMuted,
+                fontSize = 12.sp,
+                lineHeight = 18.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Limite desta versão: ainda não inclui um modelo de linguagem grande. Por isso, conversas abertas e perguntas que exigem conhecimento amplo podem ter respostas limitadas. A base está preparada para receber um modelo local compatível em uma atualização.",
+                color = Blue,
+                fontSize = 11.sp,
+                lineHeight = 17.sp
+            )
         }
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) {
             Text("Assistente digital do Android", color = TextMain, fontWeight = FontWeight.Bold)
@@ -656,14 +502,31 @@ private fun SettingsScreen(
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) {
             Text("Privacidade e aparelho", color = TextMain, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
-            Text("O histórico fica salvo localmente no app. As memórias que você pedir para guardar e a chave de API são criptografadas com o Android Keystore. Diga “lembre que gosto de respostas curtas” para salvar, “o que você lembra?” para consultar e “apague minhas memórias” para limpar. Ao usar a IA, o histórico recente e as memórias salvas são enviados à OpenAI para gerar a resposta.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
+            Text(
+                "O histórico e as memórias ficam no armazenamento privado deste aparelho. As memórias são criptografadas pelo Android Keystore. A Lucksoy não envia suas conversas para uma API. O reconhecimento de voz e a leitura em voz alta dependem dos serviços e pacotes de idioma instalados no Android; ative o modo offline nesses serviços quando disponível.",
+                color = TextMuted,
+                fontSize = 12.sp,
+                lineHeight = 18.sp
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Memória: diga “lembre que gosto de respostas curtas”, “o que você lembra?” ou “apague minhas memórias”.",
+                color = TextMuted,
+                fontSize = 11.sp,
+                lineHeight = 16.sp
+            )
         }
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) {
             Text("Ações disponíveis", color = TextMain, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
-            Text("A Lucksoy pode abrir apps e telas do Android, ajustar o volume de mídia, preparar SMS, abrir o discador para você confirmar a ligação e abrir o Relógio para alarmes e temporizadores. Comandos: “volume no máximo”, “definir alarme para 07:30”, “temporizador de 10 minutos” e “enviar mensagem para 14999990000 dizendo Olá”.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
+            Text(
+                "Abrir aplicativos e telas do Android, ajustar volume, preparar SMS, abrir o discador para confirmar ligações, configurar alarmes e temporizadores. Exemplos: “abrir YouTube”, “volume no máximo”, “definir alarme para 07:30” e “temporizador de 10 minutos”.",
+                color = TextMuted,
+                fontSize = 12.sp,
+                lineHeight = 18.sp
+            )
         }
-        Text("lucksoy · versão 1.3.0 · Android 8.0+", color = TextMuted, fontSize = 11.sp)
+        Text("lucksoy · versão 1.4.0 · modo local", color = TextMuted, fontSize = 11.sp)
     }
 }
 
@@ -746,145 +609,5 @@ private fun MessageBubble(message: ChatMessage, onSpeak: () -> Unit) {
                 }
             }
         }
-    }
-}
-
-
-private fun modelDisplayName(modelId: String): String {
-    return when (modelId) {
-        "gpt-6.2-sol" -> "GPT-6.2 Sol · Equilibrado"
-        "gpt-6.3-astra" -> "GPT-6.3 Astra · Mais avançado"
-        "gpt-6-luna" -> "GPT-6 Luna · Econômico"
-        else -> modelId
-    }
-}
-
-private fun isLucksoyDefaultAssistant(context: android.content.Context): Boolean {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
-    return try {
-        val roleManager = context.getSystemService(RoleManager::class.java)
-        roleManager != null &&
-            roleManager.isRoleAvailable(RoleManager.ROLE_ASSISTANT) &&
-            roleManager.isRoleHeld(RoleManager.ROLE_ASSISTANT)
-    } catch (_: Exception) {
-        false
-    }
-}
-
-private fun openVoiceInputSettings(context: android.content.Context) {
-    try {
-        context.startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (_: Exception) {
-        Toast.makeText(context, "Abra Configurações > Aplicativos > Apps padrão > Assistente digital.", Toast.LENGTH_LONG).show()
-    }
-}
-
-private fun launchVoice(context: android.content.Context, launch: (Intent) -> Unit) {
-    if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-        Toast.makeText(context, "Reconhecimento de voz indisponível neste aparelho.", Toast.LENGTH_SHORT).show()
-        return
-    }
-    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
-        putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale com a Lucksoy")
-    }
-    try {
-        launch(intent)
-    } catch (_: Exception) {
-        Toast.makeText(context, "Não foi possível iniciar o reconhecimento de voz.", Toast.LENGTH_SHORT).show()
-    }
-}
-
-
-@Composable
-private fun MicGlyph() {
-    androidx.compose.foundation.Canvas(
-        modifier = Modifier.size(width = 22.dp, height = 24.dp)
-    ) {
-        val cx = size.width / 2f
-        val stroke = 1.8.dp.toPx()
-        drawRoundRect(
-            color = Color.White,
-            topLeft = androidx.compose.ui.geometry.Offset(cx - 3.2.dp.toPx(), 1.dp.toPx()),
-            size = androidx.compose.ui.geometry.Size(6.4.dp.toPx(), 12.dp.toPx()),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.2.dp.toPx())
-        )
-        drawArc(
-            color = Color.White,
-            startAngle = 0f,
-            sweepAngle = 180f,
-            useCenter = false,
-            topLeft = androidx.compose.ui.geometry.Offset(cx - 7.dp.toPx(), 5.dp.toPx()),
-            size = androidx.compose.ui.geometry.Size(14.dp.toPx(), 14.dp.toPx()),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke)
-        )
-        drawLine(
-            color = Color.White,
-            start = androidx.compose.ui.geometry.Offset(cx, 18.dp.toPx()),
-            end = androidx.compose.ui.geometry.Offset(cx, 21.dp.toPx()),
-            strokeWidth = stroke
-        )
-        drawLine(
-            color = Color.White,
-            start = androidx.compose.ui.geometry.Offset(cx - 4.dp.toPx(), 22.dp.toPx()),
-            end = androidx.compose.ui.geometry.Offset(cx + 4.dp.toPx(), 22.dp.toPx()),
-            strokeWidth = stroke
-        )
-    }
-}
-
-
-@Composable
-private fun SendGlyph() {
-    androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
-        val path = androidx.compose.ui.graphics.Path().apply {
-            moveTo(size.width * 0.08f, size.height * 0.48f)
-            lineTo(size.width * 0.92f, size.height * 0.06f)
-            lineTo(size.width * 0.63f, size.height * 0.94f)
-            lineTo(size.width * 0.48f, size.height * 0.58f)
-            close()
-        }
-        drawPath(path, Color.White)
-        drawLine(
-            Color(0xFF5D4B9C),
-            start = androidx.compose.ui.geometry.Offset(size.width * 0.48f, size.height * 0.58f),
-            end = androidx.compose.ui.geometry.Offset(size.width * 0.92f, size.height * 0.06f),
-            strokeWidth = 1.2.dp.toPx()
-        )
-    }
-}
-
-@Composable
-private fun SpeakerGlyph() {
-    androidx.compose.foundation.Canvas(Modifier.size(16.dp)) {
-        val body = androidx.compose.ui.graphics.Path().apply {
-            moveTo(size.width * 0.08f, size.height * 0.38f)
-            lineTo(size.width * 0.32f, size.height * 0.38f)
-            lineTo(size.width * 0.58f, size.height * 0.16f)
-            lineTo(size.width * 0.58f, size.height * 0.84f)
-            lineTo(size.width * 0.32f, size.height * 0.62f)
-            lineTo(size.width * 0.08f, size.height * 0.62f)
-            close()
-        }
-        drawPath(body, Blue)
-        drawArc(
-            color = Blue,
-            startAngle = -48f,
-            sweepAngle = 96f,
-            useCenter = false,
-            topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.39f, size.height * 0.16f),
-            size = androidx.compose.ui.geometry.Size(size.width * 0.53f, size.height * 0.68f),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx())
-        )
-        drawArc(
-            color = Blue,
-            startAngle = -48f,
-            sweepAngle = 96f,
-            useCenter = false,
-            topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.51f, size.height * 0.02f),
-            size = androidx.compose.ui.geometry.Size(size.width * 0.47f, size.height * 0.96f),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
-        )
     }
 }
