@@ -35,6 +35,7 @@ A API da OpenAI é cobrada separadamente da assinatura do ChatGPT. O uso de pesq
 - “Abrir Wi-Fi”, “abrir Bluetooth” ou “abrir configurações”.
 - “Volume no máximo”, “diminuir volume” ou “volume em 40%”.
 - “Definir alarme para 07:30”.
+- “Temporizador de 10 minutos” abre o Relógio para você confirmar o temporizador.
 - “Ligar para 14999990000” abre o discador com o número; você confirma a chamada.
 - “Enviar mensagem para 14999990000 dizendo Olá” abre o aplicativo de SMS com o texto; você revisa e envia.
 - “Lembre que gosto de respostas curtas”, “o que você lembra?” e “apague minhas memórias”.
