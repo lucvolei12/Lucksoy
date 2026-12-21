@@ -18,6 +18,9 @@ sealed class LocalActionResult {
 object AndroidActionRouter {
     private val apps = mapOf(
         "youtube" to "com.google.android.youtube",
+        "youtube music" to "com.google.android.apps.youtube.music",
+        "navegador" to "com.android.chrome",
+        "navegar" to "com.android.chrome",
         "whatsapp" to "com.whatsapp",
         "chrome" to "com.android.chrome",
         "spotify" to "com.spotify.music",
