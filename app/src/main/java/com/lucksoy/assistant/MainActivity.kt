@@ -16,6 +16,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -283,11 +290,31 @@ private fun LucksoyApp(launchVoiceOnOpen: Boolean, onVoiceStartConsumed: () -> U
             ) {
                 Spacer(Modifier.height(18.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(
-                        painter = painterResource(R.drawable.lucksoy_mascot),
-                        contentDescription = "Mascote oficial da Lucksoy",
-                        modifier = Modifier.size(48.dp).clip(CircleShape)
+                    val logoGlow = rememberInfiniteTransition(label = "lucksoyLogoGlow")
+                    val haloAlpha by logoGlow.animateFloat(
+                        initialValue = 0.16f,
+                        targetValue = 0.46f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(1_700, easing = FastOutSlowInEasing),
+                            repeatMode = RepeatMode.Reverse
+                        ),
+                        label = "logoHalo"
                     )
+                    Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier.size(52.dp).background(
+                                Brush.radialGradient(
+                                    listOf(Purple.copy(alpha = haloAlpha), Blue.copy(alpha = haloAlpha * 0.35f), Color.Transparent)
+                                ),
+                                CircleShape
+                            )
+                        )
+                        Image(
+                            painter = painterResource(R.drawable.lucksoy_mascot),
+                            contentDescription = "Mascote oficial da Lucksoy",
+                            modifier = Modifier.size(46.dp).clip(CircleShape)
+                        )
+                    }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("lucksoy", color = TextMain, fontSize = 25.sp, fontWeight = FontWeight.Bold)
@@ -642,14 +669,22 @@ private fun SettingsScreen(
 
 @Composable
 private fun NavPill(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val backgroundColor by animateColorAsState(
+        targetValue = if (selected) Color(0xFF3A2A69) else Color.Transparent,
+        animationSpec = tween(220),
+        label = "tabBackground"
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) Color.White else TextMuted,
+        animationSpec = tween(220),
+        label = "tabText"
+    )
     Box(
-        modifier.background(
-            if (selected) Color(0xFF3A2A69) else Color.Transparent,
-            RoundedCornerShape(24.dp)
-        ).clickable(onClick = onClick).padding(vertical = 10.dp),
+        modifier.background(backgroundColor, RoundedCornerShape(24.dp))
+            .clickable(onClick = onClick).padding(vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = if (selected) Color.White else TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = labelColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
