@@ -3,6 +3,7 @@ package com.lucksoy.assistant
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -15,8 +16,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,43 +28,22 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import java.util.Locale
+import kotlinx.coroutines.launch
 
-private val Ink = Color(0xFF090B18)
+private val Ink = Color(0xFF080A16)
 private val Panel = Color(0xFF151A30)
+private val PanelLight = Color(0xFF202642)
 private val Purple = Color(0xFF9B78FF)
 private val Blue = Color(0xFF55C7FF)
 private val TextMain = Color(0xFFF4F2FF)
 private val TextMuted = Color(0xFFA6AAC4)
-
-data class ChatMessage(val text: String, val fromUser: Boolean)
-data class Agent(val name: String, val role: String, val description: String)
-
-private val agents = listOf(
-    Agent("Nina", "Planejamento", "Organiza ideias e etapas de projetos."),
-    Agent("Otto", "Programação", "Ajuda a estruturar e escrever código."),
-    Agent("Violet", "Design", "Cuida da interface e experiência."),
-    Agent("Koda", "Engenharia", "Analisa arquitetura e soluções técnicas."),
-    Agent("Mika", "Qualidade", "Revisa fluxos e procura problemas."),
-    Agent("Echo", "Interpretação", "Entende pedidos e intenção."),
-    Agent("Mem", "Contexto", "Organiza o contexto da conversa."),
-    Agent("Luma", "Linguagem", "Melhora clareza e comunicação."),
-    Agent("Veritas", "Verificação", "Destaca dúvidas e checa consistência."),
-    Agent("Guard", "Segurança", "Prioriza privacidade e ações seguras."),
-    Agent("Launch", "Aplicativos", "Ajuda a localizar e abrir apps."),
-    Agent("Switch", "Configurações", "Orienta ajustes do Android."),
-    Agent("Wave", "Áudio", "Ajuda com música e mídia."),
-    Agent("Connect", "Comunicação", "Ajuda com mensagens e contatos."),
-    Agent("Flow", "Rotinas", "Organiza tarefas repetitivas."),
-    Agent("Scout", "Pesquisa", "Planeja pesquisas e buscas."),
-    Agent("Iris", "Imagens", "Ajuda com ideias visuais."),
-    Agent("Page", "Documentos", "Organiza textos e documentos."),
-    Agent("Patch", "Diagnóstico", "Ajuda a investigar falhas."),
-    Agent("Nova", "Geral", "Cuida de tarefas variadas.")
-)
+private val Green = Color(0xFF83E6C0)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,119 +55,334 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun LucksoyApp() {
     val context = LocalContext.current
-    var tab by remember { mutableIntStateOf(0) }
-    var input by remember { mutableStateOf("") }
-    val messages = remember {
-        mutableStateListOf(ChatMessage("Oi! Eu sou a Lucksoy. 💜\nPosso conversar e ajudar você. O que vamos fazer?", false))
+    val scope = rememberCoroutineScope()
+    val keyStore = remember(context) { SecureKeyStore(context) }
+    val preferences = remember(context) {
+        context.getSharedPreferences("lucksoy_preferences", android.content.Context.MODE_PRIVATE)
     }
-    val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-        if (!spoken.isNullOrBlank()) {
-            messages.add(ChatMessage(spoken, true))
-            messages.add(ChatMessage(localReply(spoken), false))
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var input by remember { mutableStateOf("") }
+    var modelName by remember { mutableStateOf(preferences.getString("model", AiGateway.DEFAULT_MODEL) ?: AiGateway.DEFAULT_MODEL) }
+    var hasApiKey by remember { mutableStateOf(keyStore.readApiKey().isNotBlank()) }
+    var isSending by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var apiKeyDraft by remember { mutableStateOf("") }
+    var modelDraft by remember { mutableStateOf(modelName) }
+    var revealKey by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+
+    val messages = remember(context) {
+        mutableStateListOf<ChatMessage>().apply {
+            addAll(ChatHistoryStore.load(context))
+            if (isEmpty()) add(ChatMessage("Oi! Eu sou a Lucksoy. 💜\nSua assistente pessoal está pronta. Como posso ajudar?", false))
         }
     }
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+
+    fun addAssistantMessage(text: String) {
+        messages.add(ChatMessage(text, false))
+        ChatHistoryStore.save(context, messages.toList())
+    }
+
+    fun submitText(raw: String) {
+        val value = raw.trim()
+        if (value.isBlank() || isSending) return
+        messages.add(ChatMessage(value, true))
+        ChatHistoryStore.save(context, messages.toList())
+        input = ""
+
+        when (val action = AndroidActionRouter.handle(context, value)) {
+            is LocalActionResult.Done -> {
+                addAssistantMessage(action.message)
+                return
+            }
+            is LocalActionResult.NeedsSetup -> {
+                addAssistantMessage(action.message)
+                return
+            }
+            is LocalActionResult.Failed -> {
+                addAssistantMessage(action.message)
+                return
+            }
+            LocalActionResult.NotHandled -> Unit
+        }
+
+        val apiKey = keyStore.readApiKey()
+        if (apiKey.isBlank()) {
+            addAssistantMessage("Para conversar com a IA de verdade, adicione sua chave de API em Configurações. A chave fica criptografada no armazenamento seguro do Android. 💜")
+            return
+        }
+
+        isSending = true
+        val agent = AgentCatalog.choose(value)
+        scope.launch {
+            try {
+                val answer = AiGateway().reply(
+                    apiKey = apiKey,
+                    model = modelName,
+                    agent = agent,
+                    history = messages.toList()
+                )
+                addAssistantMessage(answer)
+            } catch (error: Exception) {
+                addAssistantMessage(error.message ?: "Não consegui completar a resposta. Tente novamente.")
+            } finally {
+                isSending = false
+            }
+        }
+    }
+
+    val voiceLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!spoken.isNullOrBlank()) submitText(spoken)
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
         if (granted) launchVoice(context) { voiceLauncher.launch(it) }
         else Toast.makeText(context, "Permissão de microfone negada.", Toast.LENGTH_SHORT).show()
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(
-        primary = Purple, secondary = Blue, background = Ink, surface = Panel,
-        onBackground = TextMain, onSurface = TextMain
-    )) {
-        Box(Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(Color(0xFF17112F), Ink, Color(0xFF080D1B)))
-        )) {
-            Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-                Spacer(Modifier.height(22.dp))
+    LaunchedEffect(messages.size, isSending) {
+        val lastIndex = messages.lastIndex + if (isSending) 1 else 0
+        if (lastIndex >= 0) listState.animateScrollToItem(lastIndex)
+    }
+
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Purple,
+            secondary = Blue,
+            background = Ink,
+            surface = Panel,
+            onBackground = TextMain,
+            onSurface = TextMain
+        )
+    ) {
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(Color(0xFF17112F), Ink, Color(0xFF070B16)))
+            )
+        ) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                Spacer(Modifier.height(18.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(46.dp).background(Brush.linearGradient(listOf(Purple, Blue)), CircleShape), contentAlignment = Alignment.Center) {
-                        Text("L", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black)
+                    Box(
+                        Modifier.size(48.dp).background(
+                            Brush.linearGradient(listOf(Purple, Blue)), CircleShape
+                        ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("L", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Black)
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("lucksoy", color = TextMain, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                        Text("ASSISTENTE PESSOAL", color = TextMuted, fontSize = 10.sp, letterSpacing = 2.sp)
+                        Text("SUA ASSISTENTE PESSOAL", color = TextMuted, fontSize = 9.sp, letterSpacing = 1.8.sp)
                     }
-                    Text("● LOCAL", color = Color(0xFF83E6C0), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.height(20.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TabPill("Conversa", tab == 0) { tab = 0 }
-                    TabPill("Agentes", tab == 1) { tab = 1 }
-                    TabPill("Sobre", tab == 2) { tab = 2 }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(if (hasApiKey) "● IA CONFIGURADA" else "○ CONFIGURAR IA", color = if (hasApiKey) Green else TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        TextButton(onClick = {
+                            apiKeyDraft = ""
+                            modelDraft = modelName
+                            showSettings = true
+                        }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                            Text("Configurações  ⚙", color = Purple, fontSize = 11.sp)
+                        }
+                    }
                 }
                 Spacer(Modifier.height(16.dp))
-                when (tab) {
+                Row(
+                    Modifier.fillMaxWidth().background(Color(0x55151A30), RoundedCornerShape(30.dp)).padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    NavPill("Conversa", selectedTab == 0, Modifier.weight(1f)) { selectedTab = 0 }
+                    NavPill("Agentes", selectedTab == 1, Modifier.weight(1f)) { selectedTab = 1 }
+                    NavPill("Ajustes", selectedTab == 2, Modifier.weight(1f)) {
+                        selectedTab = 2
+                        modelDraft = modelName
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+
+                when (selectedTab) {
                     0 -> {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("Seu espaço", color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                                Text("Uma conversa de cada vez.", color = TextMuted, fontSize = 12.sp)
+                                Text("Privado neste aparelho · histórico local", color = TextMuted, fontSize = 11.sp)
                             }
-                            TextButton(onClick = { messages.clear(); messages.add(ChatMessage("Conversa reiniciada. Como posso ajudar?", false)) }) {
-                                Text("Limpar", color = Purple)
-                            }
+                            TextButton(onClick = {
+                                messages.clear()
+                                messages.add(ChatMessage("Conversa limpa. Vamos começar de novo? 💜", false))
+                                ChatHistoryStore.clear(context)
+                                ChatHistoryStore.save(context, messages.toList())
+                            }) { Text("Limpar", color = Purple) }
                         }
-                        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 10.dp)) {
-                            items(messages) { MessageBubble(it) }
-                        }
-                        Row(Modifier.fillMaxWidth().padding(bottom = 18.dp).background(Panel, RoundedCornerShape(24.dp)).padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(
-                                value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f),
-                                placeholder = { Text("Escreva para a Lucksoy…", color = TextMuted, fontSize = 13.sp) },
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
-                                    focusedTextColor = TextMain, unfocusedTextColor = TextMain, cursorColor = Purple
-                                ), maxLines = 4
-                            )
-                            IconButton(onClick = {
-                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                    launchVoice(context) { voiceLauncher.launch(it) }
-                                } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                            }) { Text("🎙", fontSize = 20.sp) }
-                            IconButton(onClick = {
-                                val value = input.trim()
-                                if (value.isNotEmpty()) {
-                                    messages.add(ChatMessage(value, true))
-                                    messages.add(ChatMessage(localReply(value), false))
-                                    input = ""
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(top = 8.dp, bottom = 14.dp)
+                        ) {
+                            items(messages) { message -> MessageBubble(message) }
+                            if (isSending) {
+                                item {
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
+                                        CircularProgressIndicator(Modifier.size(16.dp), color = Blue, strokeWidth = 2.dp)
+                                        Spacer(Modifier.width(10.dp))
+                                        Text("A Lucksoy está pensando…", color = TextMuted, fontSize = 12.sp)
+                                    }
                                 }
-                            }, modifier = Modifier.background(Brush.linearGradient(listOf(Purple, Blue)), CircleShape)) {
+                            }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                                .background(Panel, RoundedCornerShape(24.dp)).padding(7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = input,
+                                onValueChange = { input = it },
+                                modifier = Modifier.weight(1f),
+                                placeholder = { Text("Fale com a Lucksoy…", color = TextMuted, fontSize = 13.sp) },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color.Transparent,
+                                    unfocusedBorderColor = Color.Transparent,
+                                    focusedTextColor = TextMain,
+                                    unfocusedTextColor = TextMain,
+                                    cursorColor = Purple
+                                ),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                                maxLines = 4
+                            )
+                            IconButton(
+                                enabled = !isSending,
+                                onClick = {
+                                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                        launchVoice(context) { voiceLauncher.launch(it) }
+                                    } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            ) { Text("🎙", fontSize = 20.sp) }
+                            IconButton(
+                                enabled = input.isNotBlank() && !isSending,
+                                onClick = { submitText(input) },
+                                modifier = Modifier.background(
+                                    Brush.linearGradient(listOf(Purple, Blue)), CircleShape
+                                )
+                            ) {
                                 Text("➤", color = Color.White, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
-                    1 -> {
-                        Text("20 agentes especialistas", color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text("Papéis organizados para diferentes tipos de tarefa.", color = TextMuted, fontSize = 12.sp)
-                        Spacer(Modifier.height(12.dp))
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                            items(agents) { agent ->
-                                Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(38.dp).background(Color(0xFF292348), CircleShape), contentAlignment = Alignment.Center) {
-                                        Text(agent.name.take(1), color = Purple, fontWeight = FontWeight.Bold)
-                                    }
-                                    Spacer(Modifier.width(12.dp))
-                                    Column {
-                                        Text("${agent.name}  ·  ${agent.role}", color = TextMain, fontWeight = FontWeight.SemiBold)
-                                        Text(agent.description, color = TextMuted, fontSize = 11.sp)
-                                    }
-                                }
+                    1 -> AgentScreen()
+                    else -> SettingsScreen(
+                        hasApiKey = hasApiKey,
+                        modelName = modelName,
+                        onOpenSettings = {
+                            apiKeyDraft = ""
+                            modelDraft = modelName
+                            showSettings = true
+                        },
+                        onOpenApiKeys = {
+                            try {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://platform.openai.com/api-keys")))
+                            } catch (_: Exception) {
+                                Toast.makeText(context, "Não foi possível abrir o navegador.", Toast.LENGTH_SHORT).show()
                             }
                         }
+                    )
+                }
+            }
+        }
+
+        if (showSettings) {
+            AlertDialog(
+                onDismissRequest = { showSettings = false },
+                containerColor = Panel,
+                title = { Text("Configurar inteligência", color = TextMain, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "A Lucksoy usa a API da OpenAI para responder. Essa API é cobrada separadamente do ChatGPT.",
+                            color = TextMuted,
+                            fontSize = 12.sp
+                        )
+                        OutlinedTextField(
+                            value = apiKeyDraft,
+                            onValueChange = { apiKeyDraft = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Chave de API") },
+                            placeholder = { Text(if (hasApiKey) "Chave salva · digite para substituir" else "sk-…") },
+                            singleLine = true,
+                            visualTransformation = if (revealKey) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                TextButton(onClick = { revealKey = !revealKey }) {
+                                    Text(if (revealKey) "Ocultar" else "Mostrar", color = Purple)
+                                }
+                            }
+                        )
+                        OutlinedTextField(
+                            value = modelDraft,
+                            onValueChange = { modelDraft = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Modelo da API") },
+                            singleLine = true
+                        )
+                        Text("A chave é criptografada com o Android Keystore e não é enviada para o repositório.", color = TextMuted, fontSize = 11.sp)
                     }
-                    else -> {
-                        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(22.dp)).padding(18.dp)) {
-                            Text("Sobre a Lucksoy", color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(8.dp))
-                            Text("A Lucksoy está em sua primeira versão. Esta compilação oferece interface, conversa local demonstrativa, catálogo de 20 agentes e reconhecimento de voz do Android.", color = TextMuted, fontSize = 14.sp, lineHeight = 21.sp)
-                            Spacer(Modifier.height(14.dp))
-                            Text("Versão 1.0.0 · Android 8.0 ou superior", color = Blue, fontSize = 12.sp)
-                            Spacer(Modifier.height(10.dp))
-                            Text("Respostas inteligentes online, memória persistente e ações avançadas ainda precisam ser integradas. O modo local não é um modelo de IA.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (apiKeyDraft.isNotBlank()) keyStore.saveApiKey(apiKeyDraft.trim())
+                        modelName = modelDraft.trim().ifBlank { AiGateway.DEFAULT_MODEL }
+                        preferences.edit().putString("model", modelName).apply()
+                        hasApiKey = keyStore.readApiKey().isNotBlank()
+                        showSettings = false
+                        Toast.makeText(context, "Configurações salvas.", Toast.LENGTH_SHORT).show()
+                    }) { Text("Salvar", color = Purple, fontWeight = FontWeight.Bold) }
+                },
+                dismissButton = {
+                    Row {
+                        if (hasApiKey) {
+                            TextButton(onClick = {
+                                keyStore.saveApiKey("")
+                                hasApiKey = false
+                                apiKeyDraft = ""
+                                Toast.makeText(context, "Chave removida deste aparelho.", Toast.LENGTH_SHORT).show()
+                            }) { Text("Remover chave", color = Color(0xFFFF9AAB), fontSize = 11.sp) }
                         }
+                        TextButton(onClick = { showSettings = false }) { Text("Fechar", color = TextMuted) }
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun AgentScreen() {
+    Column {
+        Text("20 agentes especialistas", color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("São funções inteligentes coordenadas pela mesma IA.", color = TextMuted, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 14.dp)) {
+            items(AgentCatalog.all) { agent ->
+                Row(
+                    Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier.size(38.dp).background(Color(0xFF292348), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(agent.name.take(1), color = Purple, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text("${agent.name}  ·  ${agent.role}", color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text(agent.description, color = TextMuted, fontSize = 11.sp)
                     }
                 }
             }
@@ -193,9 +390,79 @@ private fun LucksoyApp() {
     }
 }
 
+@Composable
+private fun SettingsScreen(
+    hasApiKey: Boolean,
+    modelName: String,
+    onOpenSettings: () -> Unit,
+    onOpenApiKeys: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Configurações", color = TextMain, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) {
+            Text("Inteligência artificial", color = TextMain, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text(if (hasApiKey) "Chave configurada neste aparelho." else "Configure sua chave de API para ativar as respostas inteligentes.", color = TextMuted, fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
+            Text("Modelo: $modelName", color = Blue, fontSize = 12.sp)
+            Spacer(Modifier.height(10.dp))
+            Button(onClick = onOpenSettings, colors = ButtonDefaults.buttonColors(containerColor = Purple)) {
+                Text(if (hasApiKey) "Gerenciar conexão" else "Configurar IA", color = Color.White)
+            }
+            TextButton(onClick = onOpenApiKeys) { Text("Criar/gerenciar chave de API ↗", color = Blue) }
+        }
+        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) {
+            Text("Privacidade e aparelho", color = TextMain, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text("O histórico recente fica salvo localmente neste aparelho. A chave é criptografada com o Android Keystore. As mensagens enviadas à IA são transmitidas à OpenAI para gerar respostas.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
+        }
+        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) {
+            Text("Ações disponíveis", color = TextMain, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text("Você já pode pedir para abrir alguns apps, abrir telas de Wi-Fi, Bluetooth, som, tela, bateria e configurações, ou abrir o discador com um número para confirmar a ligação.", color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
+        }
+        Text("Lucksoy · versão 1.1.0 · Android 8.0+", color = TextMuted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun NavPill(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.background(
+            if (selected) Color(0xFF3A2A69) else Color.Transparent,
+            RoundedCornerShape(24.dp)
+        ).clickable(onClick = onClick).padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = if (selected) Color.White else TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun MessageBubble(message: ChatMessage) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start
+    ) {
+        Column(
+            Modifier.widthIn(max = 310.dp).background(
+                if (message.fromUser) Brush.linearGradient(listOf(Color(0xFF49328A), Color(0xFF244C75)))
+                else Brush.linearGradient(listOf(Panel, Color(0xFF1B2038))),
+                RoundedCornerShape(18.dp)
+            ).padding(14.dp)
+        ) {
+            if (!message.fromUser) {
+                Text("LUCKSOY", color = Blue, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Spacer(Modifier.height(3.dp))
+            }
+            Text(message.text, color = TextMain, fontSize = 14.sp, lineHeight = 20.sp)
+        }
+    }
+}
+
 private fun launchVoice(context: android.content.Context, launch: (Intent) -> Unit) {
     if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-        Toast.makeText(context, "Reconhecimento de voz indisponível.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "Reconhecimento de voz indisponível neste aparelho.", Toast.LENGTH_SHORT).show()
         return
     }
     val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -203,38 +470,9 @@ private fun launchVoice(context: android.content.Context, launch: (Intent) -> Un
         putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
         putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale com a Lucksoy")
     }
-    try { launch(intent) } catch (_: Exception) {
-        Toast.makeText(context, "Não foi possível iniciar a voz.", Toast.LENGTH_SHORT).show()
-    }
-}
-
-@Composable
-private fun TabPill(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(Modifier.background(if (selected) Color(0xFF34265E) else Panel, RoundedCornerShape(30.dp)).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Text(label, color = if (selected) Color.White else TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
-private fun MessageBubble(message: ChatMessage) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start) {
-        Column(Modifier.widthIn(max = 300.dp).background(
-            if (message.fromUser) Brush.linearGradient(listOf(Color(0xFF49328A), Color(0xFF244C75)))
-            else Brush.linearGradient(listOf(Panel, Color(0xFF1B2038))), RoundedCornerShape(18.dp)
-        ).padding(14.dp)) {
-            if (!message.fromUser) Text("LUCKSOY", color = Blue, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-            Text(message.text, color = TextMain, fontSize = 14.sp, lineHeight = 20.sp)
-        }
-    }
-}
-
-private fun localReply(text: String): String {
-    val normalized = text.lowercase(Locale("pt", "BR"))
-    return when {
-        normalized.contains("abrir") -> "Posso orientar você a abrir aplicativos, mas a execução direta de comandos ainda não está integrada nesta versão."
-        normalized.contains("seu nome") || normalized.contains("quem é") -> "Eu sou a Lucksoy, sua assistente no Android. 💜"
-        normalized.contains("ajuda") -> "Claro! Posso conversar, mostrar meus 20 agentes e orientar você. A conexão com uma IA online ainda será adicionada."
-        normalized.contains("oi") || normalized.contains("olá") || normalized.contains("ola") -> "Oii! 💜 Que bom ter você aqui. O que vamos fazer hoje?"
-        else -> "Recebi sua mensagem! 💜 Nesta primeira versão estou funcionando em modo demonstrativo local. A inteligência online será conectada em uma próxima etapa."
+    try {
+        launch(intent)
+    } catch (_: Exception) {
+        Toast.makeText(context, "Não foi possível iniciar o reconhecimento de voz.", Toast.LENGTH_SHORT).show()
     }
 }
